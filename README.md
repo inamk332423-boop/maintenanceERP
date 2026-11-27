@@ -19,7 +19,7 @@ The app opens on a sign-in screen. Demo accounts (also listed on the screen):
 Admins manage accounts under Settings > Users. Accounts live in the browser only and the password check runs in the page, so this is a prototype of the flow, not real security. A real deployment needs server-side authentication and authorization.
 
 ## Accounts
-Money > Accounts holds a chart of accounts under the five main heads (Assets, Liabilities, Equity, Revenue, Expenses), double-entry journal entries (must balance; posted entries are reversed, not edited), a per-account ledger with running balance, and a trial balance with the accounting-equation check. The journal is not yet linked to invoices or purchase orders; entries are posted manually. Limited admins need the Accounts permission to see it.
+Accounting > Accounts holds a chart of accounts under the five main heads (Assets, Liabilities, Equity, Revenue, Expenses), double-entry journal entries (must balance; posted entries are reversed, not edited), a per-account ledger with running balance, and a trial balance with the accounting-equation check. The journal is not yet linked to invoices or purchase orders; entries are posted manually. Limited admins need the Accounts permission to see it.
 
 ## Purchases
 Purchases is its own menu heading with Pending Approval (purchase requests) and Purchase orders (receive stock). The single "Purchases" permission covers both pages.
