@@ -1344,7 +1344,7 @@ function pgDash(){
  var summary=(nCrit?pill(nCrit+' '+tr('urgent'),'crit','alert'):'')+(nWarn?' '+pill(nWarn+' '+tr('to review'),'warn','clock'):'')+(!nCrit&&!nWarn?pill(tr('All clear'),'ok','check'):'');
  var ah='<div class="stack"><div class="row between wrap"><h2 style="margin:0">'+tr('Needs attention')+'</h2><div class="row wrap" style="gap:6px">'+summary+'</div></div><div class="attgrid">'+secHtml+'</div></div>';
  var th=techCard();
- var tour='<div class="card"><h2>'+tr('Try the full loop')+'</h2><p class="muted" style="margin-bottom:10px">'+tr('Everything is connected. What you do in one view shows up in the others.')+'</p><div class="tour">'+
+ var tour='<div class="card"><div class="tour">'+
   [['Create new job','wizOpen','','create'],['Customer','nav','customers','customers'],['Job sheet','nav','orders','orders'],['Dispatch','nav','dispatch','dispatch'],['Complete it on the technician phone','tourView','technician','__tech'],['Send its invoice to ZATCA','tour','invoices','invoices']].filter(function(x){return x[3]==='create'?canDo('create'):x[3]==='__tech'?canView('technician'):canPage(x[3])}).map(function(x,i){return '<button data-act="'+x[1]+'" data-p="'+x[2]+'"><span class="n">'+(i+1)+'</span><span style="font-weight:600">'+tr(x[0])+'</span></button>'}).join('')+'</div></div>';
  return '<h1 class="vh">'+tr('Dashboard')+'</h1>'+kh+tour+th+ah}
 /* ---------- live technician tracking (simulated GPS) ---------- */
