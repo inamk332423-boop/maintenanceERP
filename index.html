@@ -1019,7 +1019,7 @@ function pgAccSummary(){var per=state.acPer,from=perStart(per),mp=acNetsFrom(fro
  var mixParts=cat.map(function(c){return {name:c.name,color:c.color,v:sumA(c.vals)/100}});
  var mixCard=donutCard(tr('Where the expenses go'),mixParts,fmtK(sumA(S.exp)/100),tr('Last')+' '+n+' '+tr('months'));
  var right='<button class="btn" data-act="nav" data-p="banks">'+tr('Banks and cash')+'</button><button class="btn" data-act="nav" data-p="accounts" data-tab="journal">'+tr('Journal entries')+'</button><button class="btn" data-act="nav" data-p="accounts" data-tab="tb">'+tr('Trial balance')+'</button>';
- return pagehead(tr('Accounting overview'),tr('Results from the journal. Sales, purchases and profit follow the period; receivable, payable, VAT and cash are balances today. Amounts in SAR.'),right)+chips+kp+c1+c2+'<div class="chartgrid">'+cashCard+rp+mixCard+'</div>'}
+ return '<h1 class="vh">'+tr('Accounting overview')+'</h1>'+chips+kp+c1+c2+'<div class="chartgrid">'+cashCard+rp+mixCard+'</div>'}
 function expiryItems(){var out=[];customers.filter(crSoon).forEach(function(c){var d=crDays(c);out.push({d:d,crit:d<15,kind:'Commercial registration',name:c.name,date:c.crExpiry,page:'customers'})});
  contracts.forEach(function(c){var d=daysTo(c.end);if(d<45)out.push({d:d,crit:d<15,kind:'Contract',name:c.id+' \u00b7 '+c.cust,date:c.end,page:'contracts'})});out.sort(function(a,b){return a.d-b.d});return out}
 function pgExpiries(){var it=expiryItems(),nc=it.filter(function(x){return x.crit}).length,nw=it.length-nc;
