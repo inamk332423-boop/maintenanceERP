@@ -18,6 +18,12 @@ The app opens on a sign-in screen. Demo accounts (also listed on the screen):
 
 Admins manage accounts under Settings > Users. Accounts live in the browser only and the password check runs in the page, so this is a prototype of the flow, not real security. A real deployment needs server-side authentication and authorization.
 
+### Dashboard
+Below the headline figures, "Needs attention" is grouped under headings with a count each: Jobs and dispatch, Invoices and payments (including rejected invoices and proformas awaiting approval), Purchases and stock (low stock and purchase requests awaiting approval) and Customers and contracts (CR and contract expiries). Sections only show items for pages the signed-in user can open.
+
+### Technicians today (dashboard)
+Each technician has a tag in front of the name: **Working** (travelling or on site), **Idle** (on duty with no active job; shows the time they became idle) or **Off duty** / **Not punched in**.
+
 ### Job portfolio and job access
 Under Settings > Users, an admin can control which jobs each user handles and what they may do with them. Technician users have a job portfolio: ticking a job assigns it to them in their next free slot, unticking returns it to the assignment queue. Office users (limited admins) can be given all jobs or only selected jobs (they then see only those jobs, their invoices and their dashboard figures; jobs they create are added automatically). Switches control whether a user can create jobs, assign and reassign jobs, and (for technicians) request parts to buy.
 
