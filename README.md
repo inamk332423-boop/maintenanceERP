@@ -18,6 +18,12 @@ The app opens on a sign-in screen. Demo accounts (also listed on the screen):
 
 Admins manage accounts under Settings > Users. Accounts live in the browser only and the password check runs in the page, so this is a prototype of the flow, not real security. A real deployment needs server-side authentication and authorization.
 
+### Job portfolio and job access
+Under Settings > Users, an admin can control which jobs each user handles and what they may do with them. Technician users have a job portfolio: ticking a job assigns it to them in their next free slot, unticking returns it to the assignment queue. Office users (limited admins) can be given all jobs or only selected jobs (they then see only those jobs, their invoices and their dashboard figures; jobs they create are added automatically). Switches control whether a user can create jobs, assign and reassign jobs, and (for technicians) request parts to buy.
+
+### Technician part requests with quotation
+In the technician app, the Parts tab (and a button on each job) lets a technician request a part to buy. A supplier quotation (photo or PDF) is required. The request appears in Purchases > Pending Approval marked "From technician" with the quotation attached; the admin reviews it against earlier prices with a quick Approve and Reject strip at the top of the Review page. The technician sees the outcome in the app.
+
 ## Accounts
 Accounting > Accounts holds a chart of accounts under the five main heads (Assets, Liabilities, Equity, Revenue, Expenses), double-entry journal entries (must balance; posted entries are reversed, not edited), a per-account ledger with running balance, and a trial balance with the accounting-equation check. Clicking the Accounting heading opens an overview with total sales, total purchases, net profit, receivable, payable, VAT position, cash on hand and bank balance (shown separately), and a profit and loss statement (filter: all time, this month, this year). The same page lists the banks you can work with online (Al Rajhi, SNB, Riyad, Alinma). Receiving money, paying a supplier and recording a purchase bill post journal entries automatically, and paying an invoice from the Invoices page posts to the accounts too. The bank connection is simulated; a real one needs each bank's open-banking API and server-side credentials. Other entries can still be posted by hand. Limited admins need the Accounts permission to see it.
 
