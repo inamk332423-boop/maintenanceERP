@@ -34,5 +34,5 @@ Pending purchase requests are approved from a Review page: it shows the request 
 
 ## Notes
 - Company profile and invoice data are stored in the browser only (prototype).
-- Excel export and import use JSZip, loaded from cdnjs.
+- Reports can be downloaded as Excel (.xlsx) or PDF, for every list and for the chart reports. Files are built in the browser and saved with a normal browser download; inside the Claude app the app's own save dialog is used instead. Excel uses JSZip, PDF uses html2canvas and jsPDF, all loaded from cdnjs (an internet connection is needed the first time).
 - ZATCA signing and sending are simulated.
