@@ -1545,6 +1545,8 @@ function srPending(sku){var n=0;stockReqs.forEach(function(r){if(r.status==='req
 var SRL={requested:['Requested','warn','clock'],ready:['Ready for handover','info','check'],issued:['Issued, awaiting receipt','info','clock'],received:['Received','ok','check'],rejected:['Rejected','crit','x']};
 function srPill(r){var m=SRL[r.status];return pill(tr(m[0]),m[1],m[2])}
 function srItems(r){return r.lines.map(function(l){return itemName(l.sku)+' × '+((r.status==='issued'||r.status==='received')?(l.issued+'/'+l.qty):l.qty)}).join(', ')}
+function seedWorkingDemo(){var go=function(id,tech,start,checkin){var t=tkOf(id);if(!t)return;if(tech){t.tech=tech;t.start=start;t.status='assigned'}state.jobId=id;A.tStart();if(checkin)A.tCheckin();state.jobId=null};
+ att.t3.sessions.push({'in':Date.now()-40*MIN,out:null});go('JS009');go('JS008',0,0,true);go('JS010','t3',11)}
 function seedStockReq(){var t=techOf('t1');stockReqs.push({id:'SR-'+('0000'+(srN++)).slice(-4),techId:'t1',at:Date.now()-50*60000,status:'requested',lines:[{sku:'PS-1',qty:2,issued:null},{sku:'CT-4025',qty:2,issued:null}],note:'Pump seals and contactors for this afternoon',by:t?t.name:''})}
 /* technician side */
 function tsrNew(){return {lines:[{sku:parts.length?parts[0].sku:'',qty:'1'}],note:'',err:''}}
@@ -2429,6 +2431,6 @@ window.addEventListener('resize',fitInvoice);
 window.addEventListener('hashchange',function(){var h=(location.hash||'').replace('#','');if(VN[h]&&h!==state.view){state.view=h;state.drawer=null;render()}});
 setInterval(tickSla,1000);setInterval(tickLive,1000);
 var h0=(location.hash||'').replace('#','');if(VN[h0])state.view=h0;
-seedTechRequest();seedStockReq();render();
+seedTechRequest();seedStockReq();seedWorkingDemo();render();
 })();
 </script>
