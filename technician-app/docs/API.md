@@ -1,0 +1,40 @@
+# Server API used by the technician app
+
+The app talks to the server with plain JSON over HTTPS. Set `EXPO_PUBLIC_API_URL` (for example `https://erp.example.com/api`) and the app uses these endpoints instead of the demo data on the phone. The TypeScript types are in `src/api/types.ts`, and the client is `src/api/http.ts`.
+
+All calls except login send `Authorization: Bearer <token>`. Errors answer with a status of 400 or more and `{ "error": "message the technician can read" }`.
+
+| Method and path | What it does | Body | Answer |
+|---|---|---|---|
+| `POST /auth/login` | Sign in | `{ username, password }` | `Session`: `{ token, techId, name, nameAr, vehicle: { plate, name } }` |
+| `POST /auth/logout` | Sign out | | 204 |
+| `GET /technician/jobs` | Today's jobs of this technician, with their work progress | | `Job[]` |
+| `POST /technician/jobs/:id/travel` | Start travel. Refused when the technician is not on duty | | `Job` |
+| `POST /technician/jobs/:id/checkin` | Check in at the site with GPS | `{ lat, lng, acc? }` | `Job` |
+| `PATCH /technician/jobs/:id/work` | Save progress (checklist, machine parts, parts used, photos, signature, notes) | `Partial<JobWork>` | `Job` |
+| `POST /technician/jobs/:id/complete` | Finish the job. The server deducts the parts from the van and creates the draft invoice | | `Job` |
+| `POST /technician/jobs/:id/location` | Update the customer or branch location | `{ lat, lng }` | 204 |
+| `GET /technician/van` | Stock in the van | | `VanItem[]` |
+| `GET /technician/stock-requests` | Warehouse requests | | `StockRequest[]` |
+| `POST /technician/stock-requests` | Ask the warehouse for parts | `{ lines: [{ sku, qty }], note }` | `StockRequest` |
+| `POST /technician/stock-requests/:id/receive` | Confirm the parts issued were received into the van | | 204 |
+| `GET /technician/alerts` | Alerts, newest first | | `AlertItem[]` |
+| `POST /technician/alerts/:id/ack` | The technician confirmed the alert. The office sees "Technician confirmed the alert" on the job | | 204 |
+| `POST /technician/alerts/read` | Mark all as read | | 204 |
+| `GET /technician/attendance` | Duty sessions, the last odometer reading and the allowed off-duty km | | `Attendance` |
+| `POST /technician/attendance/punch` | Start or end duty with the odometer photo | `{ kind: "in" \| "out", km, photo }` | `PunchResult`: `{ attendance, offDutyKm, misuseKm }` |
+| `GET /technician/expenses` | My expense claims | | `Expense[]` |
+| `POST /technician/expenses` | Send an expense claim with the receipt photo | `{ cat, amount, novat, note, photo }` | `Expense` |
+| `POST /technician/suppliers` | Add a supplier found on site (the office confirms it) | `SupplierDraft` | `{ id }` |
+| `POST /technician/devices` | Register the phone for push notifications | `{ token }` | 204 |
+
+Photos are sent as the `photo` and `before` / `after` values. For the real server, upload them first (for example a pre-signed URL) and send the resulting URL, or send a data URL if the server accepts it.
+
+## Strong alerts to the phone
+
+The app shows the full-screen alert, with a loud sound and vibration, when an alert is unconfirmed. It finds new alerts in two ways:
+
+1. **Push.** When the office assigns or changes a job, the server creates an `AlertItem` for the technician and sends a push notification to the token saved by `POST /technician/devices`. Use Expo Push (`https://exp.host/--/api/v2/push/send`) or Firebase Cloud Messaging and APNs directly. For Android, send to the `jobs` channel with the highest priority so it rings on a locked phone. This needs an EAS project id (`eas init`) and push credentials.
+2. **Polling.** The app also asks `GET /technician/alerts` every 8 seconds while it is open.
+
+Alert kinds: `assigned`, `changed`, `removed`, `parts`. `pri` is `urgent` or `high` for the red alert.

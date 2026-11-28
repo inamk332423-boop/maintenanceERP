@@ -1,0 +1,60 @@
+import React from 'react';
+import { Pressable, Text, View } from 'react-native';
+import { router } from 'expo-router';
+import Constants from 'expo-constants';
+import { api, isDemo } from '../../api';
+import { useApp } from '../../app-context';
+import { Btn, Card, Hero, Icon, IconName, Muted, Screen, Section, Segmented } from '../../components/ui';
+import { initials } from '../../util';
+import { C } from '../../theme';
+
+function Item({ icon, label, onPress, tone = C.brand }: { icon: IconName; label: string; onPress: () => void; tone?: string }) {
+  return (
+    <Pressable onPress={onPress} style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 14 }}>
+      <View style={{ width: 38, height: 38, borderRadius: 12, backgroundColor: tone + '1A', alignItems: 'center', justifyContent: 'center' }}><Icon name={icon} size={20} color={tone} /></View>
+      <Text style={{ flex: 1, fontSize: 16, fontWeight: '700', color: C.ink }}>{label}</Text>
+      <Icon name="chevron-forward" size={18} color={C.muted} />
+    </Pressable>
+  );
+}
+
+export default function Profile() {
+  const { session, lang, setLang, logout, refresh, t } = useApp();
+  const demo = async (fn?: () => Promise<void>) => { if (fn) { await fn(); await refresh(); } };
+  const hero = (
+    <Hero>
+      <View style={{ alignItems: 'center', gap: 8 }}>
+        <View style={{ width: 84, height: 84, borderRadius: 42, backgroundColor: 'rgba(255,255,255,0.2)', alignItems: 'center', justifyContent: 'center' }}>
+          <Text style={{ color: '#fff', fontWeight: '900', fontSize: 30 }}>{initials(session?.name ?? '')}</Text>
+        </View>
+        <Text style={{ color: '#fff', fontSize: 22, fontWeight: '900' }}>{lang === 'ar' ? session?.nameAr : session?.name}</Text>
+        <Text style={{ color: 'rgba(255,255,255,0.85)' }}>{session?.vehicle.plate} {'·'} {session?.vehicle.name}</Text>
+      </View>
+    </Hero>
+  );
+  return (
+    <Screen hero={hero}>
+      <Card style={{ paddingVertical: 4 }}>
+        <Item icon="time" label={t('Attendance')} onPress={() => router.push('/attendance')} />
+        <View style={{ height: 1, backgroundColor: C.line }} />
+        <Item icon="receipt" label={t('Expense claim')} onPress={() => router.push('/expense')} tone="#B45309" />
+        <View style={{ height: 1, backgroundColor: C.line }} />
+        <Item icon="business" label={t('New supplier')} onPress={() => router.push('/supplier')} tone="#6B4FBB" />
+      </Card>
+      <Section title={t('Language')} />
+      <Segmented value={lang} onChange={(l) => { void setLang(l); }} options={[{ value: 'en', label: 'English' }, { value: 'ar', label: 'العربية' }]} />
+      {isDemo ? (
+        <>
+          <Section title="Demo tools" />
+          <Card>
+            <Muted>Try what the technician sees when the office acts.</Muted>
+            <Btn icon="notifications" title="Office assigns me a new job" onPress={() => demo(api.simulateAssign)} />
+            <Btn icon="cube" title="Office issues my parts request" onPress={() => demo(api.simulateIssue)} />
+          </Card>
+        </>
+      ) : null}
+      <Btn kind="danger" icon="log-out" title={t('Sign out')} onPress={async () => { await logout(); router.replace('/login'); }} />
+      <Muted style={{ textAlign: 'center' }}>ServicePro Technician {Constants.expoConfig?.version} {isDemo ? '(demo data)' : ''}</Muted>
+    </Screen>
+  );
+}

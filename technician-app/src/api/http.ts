@@ -1,0 +1,46 @@
+import type { Api, Session } from './types';
+
+/**
+ * Client for the real server. Every call is a plain JSON request; the endpoints are listed in docs/API.md.
+ * Set EXPO_PUBLIC_API_URL (for example https://erp.example.com/api) to use it.
+ */
+export function createHttpApi(base: string): Api {
+  let token = '';
+  async function req<T>(method: string, path: string, body?: unknown): Promise<T> {
+    const res = await fetch(base.replace(/\/$/, '') + path, {
+      method,
+      headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: 'Bearer ' + token } : {}) },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+    if (!res.ok) {
+      let msg = 'Request failed (' + res.status + ')';
+      try { const j = await res.json(); if (j && j.error) msg = j.error; } catch { /* keep the default message */ }
+      throw new Error(msg);
+    }
+    return (res.status === 204 ? undefined : await res.json()) as T;
+  }
+  return {
+    restore(s) { token = s.token; },
+    async login(username, password) { const s = await req<Session>('POST', '/auth/login', { username, password }); token = s.token; return s; },
+    async logout() { try { await req('POST', '/auth/logout'); } finally { token = ''; } },
+    jobs: () => req('GET', '/technician/jobs'),
+    startTravel: (id) => req('POST', `/technician/jobs/${id}/travel`),
+    checkIn: (id, pos) => req('POST', `/technician/jobs/${id}/checkin`, pos),
+    saveWork: (id, patch) => req('PATCH', `/technician/jobs/${id}/work`, patch),
+    complete: (id) => req('POST', `/technician/jobs/${id}/complete`),
+    updateCustomerLocation: (id, lat, lng) => req('POST', `/technician/jobs/${id}/location`, { lat, lng }),
+    vanStock: () => req('GET', '/technician/van'),
+    stockRequests: () => req('GET', '/technician/stock-requests'),
+    requestStock: (lines, note) => req('POST', '/technician/stock-requests', { lines, note }),
+    receiveStock: (id) => req('POST', `/technician/stock-requests/${id}/receive`),
+    alerts: () => req('GET', '/technician/alerts'),
+    ackAlert: (id) => req('POST', `/technician/alerts/${id}/ack`),
+    readAlerts: () => req('POST', '/technician/alerts/read'),
+    attendance: () => req('GET', '/technician/attendance'),
+    punch: (kind, km, photo) => req('POST', '/technician/attendance/punch', { kind, km, photo }),
+    expenses: () => req('GET', '/technician/expenses'),
+    submitExpense: (e) => req('POST', '/technician/expenses', e),
+    submitSupplier: (s) => req('POST', '/technician/suppliers', s),
+    registerPush: (t) => req('POST', '/technician/devices', { token: t }),
+  };
+}
