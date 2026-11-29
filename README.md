@@ -123,7 +123,7 @@ Every customer and every supplier has a unique code that the system assigns (cus
 
 **Site reports.** The Site reports list has a separate Customer column after Job.
 
-**Sales module (own menu and home tile).** Sales overview (open quotations, orders to deliver and invoice, invoiced this month, unpaid, overdue, credits and returns, a sales flow and the latest documents), Quotations, Sales orders (draft, confirmed, delivered with a delivery note PDF, invoiced; an accepted quotation becomes a sales order), Invoices, Credit notes, Debit notes, Return invoices (credit the amount and optionally put the returned parts back in the warehouse), Customer payments (every receipt) and Receivables and statements (what each customer owes by age, plus a printable customer statement). Supplier notes moved to Stock and purchases.
+**Sales module (own menu and home tile).** Sales overview (open quotations, orders to deliver and invoice, invoiced this month, unpaid, overdue, credits and returns, a sales flow and the latest documents), Quotations, Sales orders (draft, confirmed, delivered with a delivery note PDF, invoiced; an accepted quotation becomes a sales order), Invoices, Credit notes, Debit notes, Return invoices (credit the amount and optionally put the returned parts back in the warehouse), Customer payments (every receipt) and Receivables and statements (what each customer owes by age, plus a printable customer statement). Supplier notes are in Purchasing.
 
 **Search.** The magnifier in the top bar (or Ctrl+K, or /) opens a search over menus and data: modules, customers, suppliers, parts, services and SKU, invoices, quotations, sales orders, credit, debit and return notes, job sheets, customer equipment, technicians, expenses and petty cash. Pick a result to open it.
 
@@ -133,7 +133,7 @@ Every customer and every supplier has a unique code that the system assigns (cus
 
 **New customer from a quotation or sales order.** Both forms have a "New customer: attach CR, VAT and address" button. It opens the new-customer form with Auto-fill from documents (attach the CR, VAT certificate and National Address and the fields fill themselves), then Save customer returns you to the quotation or order with the new customer selected and everything you typed kept. The customer's VAT number and national address now print on quotations and sales orders.
 
-**Stock and purchases.** Stock and Purchases are one module: Inventory, Stock requests, Products, Pending approval, Purchase orders, All purchases and Suppliers, in one menu and one home tile with a single alert count.
+**Warehouse and Purchasing.** Two separate modules, each with its own menu, home tile and alert count. Warehouse: Inventory, Stock requests and Products. Purchasing: Pending approval, Purchase orders, All purchases, Suppliers and Supplier notes.
 
 **Stay signed in.** The sign-in screen has a "Keep me signed in on this device" box, ticked by default. The session is kept for 30 days on that browser, so you no longer sign in after closing it. Untick it on a shared computer, and press Sign out to end the session.
 
