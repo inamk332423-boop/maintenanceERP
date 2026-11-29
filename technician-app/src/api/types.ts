@@ -1,9 +1,22 @@
 export type Priority = 'normal' | 'high' | 'urgent';
 export type JobStatus = 'assigned' | 'enroute' | 'onsite' | 'done';
 
-export type Session = { token: string; techId: string; name: string; nameAr: string; vehicle: { plate: string; name: string } };
+export type Session = { token: string; techId: string; name: string; nameAr: string; badge: string; mobile: string; vehicle: { plate: string; name: string } };
 
 export type MachinePart = { no: string; name: string; qty: number; sku?: string };
+
+export type Condition = 'good' | 'worn' | 'faulty';
+export type Rating = 'happy' | 'satisfied' | 'unsatisfied';
+/** The initial visit report: machine checking, the fault found, and what to do next. Used for jobs of type Visit. */
+export type VisitReport = {
+  machine: Record<string, Condition>;
+  faultType?: string;
+  fault?: string;
+  recommendation?: string;
+  partsNeeded: { sku: string; q: number }[];
+  estHours?: string;
+  photos: string[];
+};
 
 export type JobWork = {
   step: 0 | 1 | 2; // 0 not started, 1 travelling, 2 checked in
@@ -19,6 +32,11 @@ export type JobWork = {
   sigPath?: string;
   sigAt?: number;
   notes?: string;
+  custRemarks?: string;
+  /** the customer signed the printed PDF (there is no on-screen signature) */
+  signedOnPaper?: boolean;
+  rating?: Rating;
+  visit?: VisitReport;
   done?: boolean;
   doneAt?: number;
 };
@@ -38,12 +56,15 @@ export type Job = {
   lat?: number;
   lng?: number;
   description?: string;
+  custContact?: string;
+  custMobile?: string;
   checklist: string[];
   machineParts: MachinePart[];
   work: JobWork;
 };
 
 export type VanItem = { sku: string; name: string; qty: number };
+export type CatalogItem = { sku: string; name: string; brand: string; price: number; van: number; main: number };
 export type StockRequest = {
   id: string;
   at: number;
@@ -60,7 +81,8 @@ export type DutySession = { in: Session2; out?: Session2 };
 export type Attendance = { sessions: DutySession[]; lastKm: number; lastOutKm: number | null; allowKm: number; history: { date: string; in?: string; out?: string; km?: number }[] };
 export type PunchResult = { attendance: Attendance; offDutyKm: number; misuseKm: number };
 
-export type Expense = { id: string; at: number; cat: string; amount: number; novat: boolean; note?: string; photo: string; status: 'pending' | 'approved' | 'rejected' | 'paid' };
+export type Expense = { id: string; at: number; cat: string; amount: number; novat: boolean; note?: string; photo: string; attachments?: string[]; jobId?: string; status: 'pending' | 'approved' | 'rejected' | 'paid' };
+export type Lang3 = 'en' | 'ar' | 'ur';
 export type SupplierDraft = { name: string; nameAr: string; cr: string; vat: string; city: string; phone: string; fromQr?: boolean };
 
 export interface Api {
@@ -75,6 +97,10 @@ export interface Api {
   complete(jobId: string): Promise<Job>;
   updateCustomerLocation(jobId: string, lat: number, lng: number): Promise<void>;
   vanStock(): Promise<VanItem[]>;
+  /** the full spare part list, with what is in this van and in the main warehouse */
+  catalog(): Promise<CatalogItem[]>;
+  /** converts text written in one language into another (for example Urdu into English and Arabic) */
+  translate(text: string, to: Lang3): Promise<string>;
   stockRequests(): Promise<StockRequest[]>;
   requestStock(lines: { sku: string; qty: number }[], note: string): Promise<StockRequest>;
   receiveStock(id: string): Promise<void>;

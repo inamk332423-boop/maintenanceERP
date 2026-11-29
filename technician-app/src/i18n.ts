@@ -1,4 +1,6 @@
-export type Lang = 'en' | 'ar';
+import { UR } from './i18n-ur';
+
+export type Lang = 'en' | 'ar' | 'ur';
 
 const AR: Record<string, string> = {
   'Home': 'الرئيسية',
@@ -62,6 +64,87 @@ const AR: Record<string, string> = {
   Save: 'حفظ', Cancel: 'إلغاء', Send: 'إرسال', Amount: 'المبلغ', Category: 'الفئة', Note: 'ملاحظة',
 };
 
+AR['Menu'] = 'القائمة';
+AR['Close'] = 'إغلاق';
+AR['Spare parts'] = 'قطع الغيار';
+AR['Spare part list'] = 'قائمة قطع الغيار';
+AR['Search parts'] = 'ابحث عن قطعة';
+AR['Main warehouse'] = 'المستودع الرئيسي';
+AR['Price'] = 'السعر';
+AR['In my van'] = 'في مركبتي';
+AR['Request these'] = 'اطلب هذه';
+AR['Initial visit report'] = 'تقرير الزيارة الأولية';
+AR['Initial visit'] = 'زيارة أولية';
+AR['Machine check'] = 'فحص الماكينة';
+AR['Good'] = 'جيد';
+AR['Worn'] = 'متآكل';
+AR['Faulty'] = 'معطل';
+AR['Fault found'] = 'العطل المكتشف';
+AR['Fault type'] = 'نوع العطل';
+AR['What is wrong'] = 'ما هو العطل';
+AR['Recommended action'] = 'الإجراء الموصى به';
+AR['Parts needed'] = 'القطع المطلوبة';
+AR['Estimated hours'] = 'الساعات المقدرة';
+AR['Customer feedback'] = 'رأي العميل';
+AR['How was the service?'] = 'كيف كانت الخدمة؟';
+AR['Happy'] = 'سعيد جداً';
+AR['Satisfied'] = 'راضٍ';
+AR['Unsatisfied'] = 'غير راضٍ';
+AR['Customer remarks'] = 'ملاحظات العميل';
+AR['Choose the customer rating'] = 'اختر تقييم العميل';
+AR['Job sheet PDF'] = 'ملف PDF لأمر العمل';
+AR['Visit report PDF'] = 'ملف PDF لتقرير الزيارة';
+AR['Print'] = 'طباعة';
+AR['Share PDF'] = 'مشاركة PDF';
+AR['Send on WhatsApp'] = 'إرسال عبر واتساب';
+AR['WhatsApp the customer'] = 'مراسلة العميل عبر واتساب';
+AR['Add expense'] = 'إضافة مصروف';
+AR['Badge ID'] = 'رقم البطاقة';
+AR['Mobile'] = 'الجوال';
+AR['Customer'] = 'العميل';
+AR['To English'] = 'إلى الإنجليزية';
+AR['To Arabic'] = 'إلى العربية';
+AR['To Urdu'] = 'إلى الأردية';
+AR['Use this text'] = 'استخدم هذا النص';
+AR['Translating...'] = 'جارٍ الترجمة...';
+AR['Reports'] = 'التقارير';
+AR['Visit reports'] = 'تقارير الزيارات';
+AR['Review'] = 'مراجعة';
+AR['No reports yet'] = 'لا توجد تقارير بعد';
+AR['Completed jobs and visit reports appear here.'] = 'تظهر هنا الأعمال المنتهية وتقارير الزيارات.';
+AR['Job sheet'] = 'أمر العمل';
+AR['No job'] = 'بدون أمر عمل';
+AR['Attach the original invoice'] = 'أرفق الفاتورة الأصلية';
+AR['Add another'] = 'إضافة أخرى';
+AR['Fuel'] = 'وقود';
+AR['Food'] = 'طعام';
+AR['Other'] = 'أخرى';
+AR['Vehicle repair'] = 'إصلاح المركبة';
+AR['Tools and materials'] = 'أدوات ومواد';
+AR['Parking and tolls'] = 'مواقف ورسوم طرق';
+AR['Waiting for approval'] = 'بانتظار الاعتماد';
+AR['My claims'] = 'مطالباتي';
+AR['Electrical'] = 'كهربائي';
+AR['Mechanical'] = 'ميكانيكي';
+AR['Refrigerant'] = 'غاز التبريد';
+AR['Cooling'] = 'تبريد';
+AR['Water'] = 'مياه';
+AR['Customer name'] = 'اسم العميل';
+AR['Date'] = 'التاريخ';
+AR['Signed by'] = 'وقّع بواسطة';
+AR['Rating'] = 'التقييم';
+
+AR['Download PDF'] = 'تنزيل PDF';
+AR['Review the report'] = 'مراجعة التقرير';
+AR['The customer must read and sign the report before you leave the site.'] = 'يجب أن يقرأ العميل التقرير ويوقّع عليه قبل مغادرتك الموقع.';
+
+AR['The customer must read and sign the printed report before you leave the site.'] = 'يجب أن يقرأ العميل التقرير المطبوع ويوقّع عليه قبل مغادرتك الموقع.';
+AR['The customer signed the printed report'] = 'وقّع العميل على التقرير المطبوع';
+AR['Print for signature'] = 'طباعة للتوقيع';
+
 export function translate(lang: Lang, s: string): string {
-  return lang === 'ar' ? AR[s] ?? s : s;
+  return lang === 'ar' ? AR[s] ?? s : lang === 'ur' ? UR[s] ?? s : s;
 }
+
+export const isRtl = (l: Lang) => l === 'ar' || l === 'ur';
+export const LANGS: { value: Lang; label: string }[] = [{ value: 'en', label: 'English' }, { value: 'ar', label: 'العربية' }, { value: 'ur', label: 'اردو' }];

@@ -4,7 +4,7 @@ import * as Notifications from 'expo-notifications';
 import { I18nManager, Platform } from 'react-native';
 import { api } from './api';
 import type { AlertItem, Attendance, Expense, Job, Session, StockRequest, VanItem } from './api';
-import { Lang, translate } from './i18n';
+import { Lang, isRtl, translate } from './i18n';
 
 Notifications.setNotificationHandler({
   handleNotification: async () => ({ shouldPlaySound: true, shouldSetBadge: false, shouldShowBanner: true, shouldShowList: true }),
@@ -116,7 +116,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     t: (s: string) => translate(lang, s),
     setLang: async (l: Lang) => {
       setLangState(l); await AsyncStorage.setItem('sp-lang', l);
-      const rtl = l === 'ar';
+      const rtl = isRtl(l);
       if (I18nManager.isRTL !== rtl) { I18nManager.allowRTL(rtl); I18nManager.forceRTL(rtl); }
     },
     jobs, van, requests, alerts, attendance, expenses,

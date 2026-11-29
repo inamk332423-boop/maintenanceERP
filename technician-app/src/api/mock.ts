@@ -1,6 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { demoTranslate } from './translate-demo';
 import type {
-  Api, AlertItem, Attendance, Expense, Job, JobWork, PunchResult, Session, StockRequest, SupplierDraft, VanItem,
+  Api, AlertItem, Attendance, CatalogItem, Expense, Job, JobWork, PunchResult, Session, StockRequest, SupplierDraft, VanItem,
 } from './types';
 
 /**
@@ -17,12 +18,12 @@ type Db = {
   n: number;
 };
 
-const KEY = 'sp-mock-db-v1';
+const KEY = 'sp-mock-db-v2';
 const USERS: Record<string, { pw: string; s: Omit<Session, 'token'> }> = {
-  ahmed: { pw: 'Tech@123', s: { techId: 't1', name: 'Ahmed Al-Harbi', nameAr: 'أحمد الحربي', vehicle: { plate: 'JED 4821', name: 'Toyota Hilux' } } },
-  faisal: { pw: 'Tech@123', s: { techId: 't2', name: 'Faisal Qureshi', nameAr: 'فيصل قريشي', vehicle: { plate: 'RYD 7305', name: 'Nissan Urvan' } } },
-  omar: { pw: 'Tech@123', s: { techId: 't3', name: 'Omar Bakr', nameAr: 'عمر بكر', vehicle: { plate: 'JED 2290', name: 'Toyota Hiace' } } },
-  khalid: { pw: 'Tech@123', s: { techId: 't4', name: 'Khalid Al-Dosari', nameAr: 'خالد الدوسري', vehicle: { plate: 'DMM 5518', name: 'Isuzu D-Max' } } },
+  ahmed: { pw: 'Tech@123', s: { techId: 't1', badge: 'TB-1041', mobile: '+966 50 111 2041', name: 'Ahmed Al-Harbi', nameAr: 'أحمد الحربي', vehicle: { plate: 'JED 4821', name: 'Toyota Hilux' } } },
+  faisal: { pw: 'Tech@123', s: { techId: 't2', badge: 'TB-1042', mobile: '+966 50 111 2042', name: 'Faisal Qureshi', nameAr: 'فيصل قريشي', vehicle: { plate: 'RYD 7305', name: 'Nissan Urvan' } } },
+  omar: { pw: 'Tech@123', s: { techId: 't3', badge: 'TB-1043', mobile: '+966 50 111 2043', name: 'Omar Bakr', nameAr: 'عمر بكر', vehicle: { plate: 'JED 2290', name: 'Toyota Hiace' } } },
+  khalid: { pw: 'Tech@123', s: { techId: 't4', badge: 'TB-1044', mobile: '+966 50 111 2044', name: 'Khalid Al-Dosari', nameAr: 'خالد الدوسري', vehicle: { plate: 'DMM 5518', name: 'Isuzu D-Max' } } },
 };
 
 const CHK = {
@@ -39,17 +40,26 @@ const MP_AC = [
 ];
 const emptyWork = (n: number): JobWork => ({ step: 0, chk: Array(n).fill(false), mp: {}, parts: [] });
 
+const CONTACT: Record<string, { c: string; m: string }> = {
+  'Corniche Dental Clinic': { c: 'Dr. Salma', m: '+966 55 300 1101' }, 'Al Noor Supermarket': { c: 'Mr. Yusuf', m: '+966 55 300 1102' }, 'Al Waha Hotel': { c: 'Eng. Hamed', m: '+966 55 300 1103' },
+  'Tahlia Medical Centre': { c: 'Ms. Reem', m: '+966 55 300 1104' }, 'Bayt Al Salam Residence': { c: 'Mr. Faris', m: '+966 55 300 1105' }, 'Najd Cold Stores': { c: 'Mr. Anwar', m: '+966 55 300 1106' },
+};
+const CATALOG: [string, string, string, number, number][] = [
+  ['CT-4025', 'Compressor contactor 40A', 'Frostline', 85, 14], ['FD-038', 'Filter dryer 3/8 in', 'Frostline', 65, 22], ['RF-410', 'Refrigerant R410A (kg)', 'Generic', 48, 160], ['AF-2424', 'Air filter 24x24', 'Frostline', 18, 90],
+  ['CP-45', 'Run capacitor 45 uF', 'Generic', 32, 40], ['PS-1', 'Pump mechanical seal', 'AeroCool', 140, 8], ['FM-075', 'Fan motor 0.75 kW', 'Frostline', 980, 3], ['TH-01', 'Digital thermostat', 'Generic', 120, 17],
+  ['BL-B58', 'Blower belt B58', 'Frostline', 28, 35], ['CM-ZR', 'Scroll compressor 5 TR', 'Copeland', 2400, 2],
+];
 function job(id: string, title: string, cust: string, site: string, asset: string, brand: string, type: Job['type'], pri: Job['pri'], start: number, dur: number, extra: Partial<Job> = {}): Job {
   return {
     id, title, cust, site, asset, brand, type, pri, status: 'assigned', start, dur, checklist: CHK[type], machineParts: MP_AC,
-    work: emptyWork(CHK[type].length), ...extra,
+    custContact: CONTACT[cust]?.c, custMobile: CONTACT[cust]?.m, work: emptyWork(CHK[type].length), ...extra,
   };
 }
 
 function seed(techId: string): Db {
-  const done = (j: Job): Job => ({
+  const done = (j: Job, w: Partial<JobWork> = {}): Job => ({
     ...j, status: 'done',
-    work: { ...j.work, step: 2, chk: j.work.chk.map(() => true), before: 'seed', after: 'seed', sigName: 'Customer', sigAt: Date.now() - 3 * 3600e3, done: true, doneAt: Date.now() - 3 * 3600e3 },
+    work: { ...j.work, step: 2, chk: j.work.chk.map(() => true), before: 'seed', after: 'seed', sigName: j.custContact ?? 'Customer', sigAt: Date.now() - 3 * 3600e3, done: true, doneAt: Date.now() - 3 * 3600e3, rating: 'happy', custRemarks: 'Work done on time.', signedOnPaper: true, ...w },
   });
   const J: Record<string, Job[]> = {
     t1: [
@@ -59,7 +69,10 @@ function seed(techId: string): Db {
     ],
     t2: [job('JS008', 'Quarterly PM, generator', 'Tahlia Medical Centre', 'Al Hamra, rear yard', 'Generator 100 kVA', 'VoltGen G100', 'PM', 'normal', 9, 3)],
     t3: [done(job('JS004', 'Pump seal replacement', 'Bayt Al Salam Residence', 'Al Rawdah, basement', 'Water pump set', 'AeroCool WP-3', 'Breakdown', 'normal', 8, 2)), job('JS010', 'Pump pressure low', 'Bayt Al Salam Residence', 'Al Rawdah, basement', 'Water pump set', 'AeroCool WP-3', 'Breakdown', 'normal', 11, 3)],
-    t4: [],
+    t4: [
+      job('JS012', 'Initial visit: new cold room unit', 'Najd Cold Stores', 'Al Safa, unit 4', 'Cold room 12 m3', 'Frostline CR-12', 'Visit', 'normal', 10, 1, { lat: 21.55, lng: 39.17, description: 'Customer says the cold room does not reach 2 C. Check the unit and find the fault.' }),
+      done(job('JS011', 'Initial visit: store freezer', 'Al Noor Supermarket', 'Al Naeem, rear store', 'Freezer unit', 'Frostline FZ-4', 'Visit', 'normal', 8, 1), { rating: 'satisfied', custRemarks: 'Technician explained the problem clearly.', visit: { machine: { 'PK20-CT40': 'faulty', 'PK20-AF24': 'worn', 'PK20-CP45': 'good', 'PK20-R410': 'good', 'PK20-BLT1': 'good' }, faultType: 'Electrical', fault: 'Compressor contactor burnt, compressor starts then trips.', recommendation: 'Replace the contactor and both filters, then test under load.', partsNeeded: [{ sku: 'CT-4025', q: 1 }, { sku: 'AF-2424', q: 2 }], estHours: '3', photos: [] } }),
+    ],
   };
   const lastKm = { t1: 48560, t2: 63253, t3: 31914, t4: 75494 }[techId as 't1'] ?? 50000;
   return {
@@ -130,10 +143,16 @@ export const mockApi: Api = {
   },
   async updateCustomerLocation(id, lat, lng) { const d = await load(); const j = d.jobs.find((x) => x.id === id)!; j.lat = lat; j.lng = lng; await save(); },
   async vanStock() { const d = await load(); return clone(d.van); },
+  async catalog() {
+    const d = await load();
+    const P = CATALOG;
+    return P.map(([sku, name, brand, price, main]): CatalogItem => ({ sku, name, brand, price, main, van: d.van.find((v) => v.sku === sku)?.qty ?? 0 }));
+  },
+  async translate(text, to) { await wait(250); return demoTranslate(text, to); },
   async stockRequests() { const d = await load(); return clone(d.requests); },
   async requestStock(lines, note) {
     const d = await load();
-    const r: StockRequest = { id: nextId(d, 'SR'), at: Date.now(), status: 'requested', note, lines: lines.map((l) => ({ sku: l.sku, name: d.van.find((v) => v.sku === l.sku)?.name ?? l.sku, qty: l.qty })) };
+    const r: StockRequest = { id: nextId(d, 'SR'), at: Date.now(), status: 'requested', note, lines: lines.map((l) => ({ sku: l.sku, name: d.van.find((v) => v.sku === l.sku)?.name ?? CATALOG.find((c) => c[0] === l.sku)?.[1] ?? l.sku, qty: l.qty })) };
     d.requests.unshift(r); await save(); return clone(r);
   },
   async receiveStock(id) {
@@ -163,7 +182,7 @@ export const mockApi: Api = {
   },
   async expenses() { const d = await load(); return clone(d.expenses); },
   async submitExpense(e) {
-    const d = await load(); const x: Expense = { ...e, id: nextId(d, 'EX'), at: Date.now(), status: 'pending' };
+    const d = await load(); const x: Expense = { ...e, attachments: e.attachments ?? [e.photo], id: nextId(d, 'EX'), at: Date.now(), status: 'pending' };
     d.expenses.unshift(x); await save(); return clone(x);
   },
   async submitSupplier() { await wait(); return { id: 'V-NEW' }; },

@@ -14,7 +14,7 @@ export default function Jobs() {
   const pull = async () => { setBusy(true); try { await refresh(); } finally { setBusy(false); } };
   return (
     <Screen
-      hero={<Hero compact><Row between><Row gap={12}><MenuButton /><Text style={{ color: '#fff', fontSize: 28, fontWeight: '900' }}>{t('Jobs')}</Text></Row><Text style={{ color: 'rgba(255,255,255,0.85)', fontWeight: '700' }}>{jobs.filter((j) => j.status !== 'done').length} {t('open')}</Text></Row></Hero>}
+      hero={<Hero compact><Row between><Row gap={12}><MenuButton /><Text style={{ color: '#fff', fontSize: 31, fontWeight: '900' }}>{t('Jobs')}</Text></Row><Text style={{ color: 'rgba(255,255,255,0.85)', fontWeight: '700' }}>{jobs.filter((j) => j.status !== 'done').length} {t('open')}</Text></Row></Hero>}
       refreshControl={<RefreshControl refreshing={busy} onRefresh={pull} tintColor={C.brand} />}
     >
       <Segmented value={f} onChange={setF} options={[{ value: 'open', label: t('Open') }, { value: 'done', label: t('Done') }, { value: 'all', label: t('All') }]} />

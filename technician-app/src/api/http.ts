@@ -30,6 +30,8 @@ export function createHttpApi(base: string): Api {
     complete: (id) => req('POST', `/technician/jobs/${id}/complete`),
     updateCustomerLocation: (id, lat, lng) => req('POST', `/technician/jobs/${id}/location`, { lat, lng }),
     vanStock: () => req('GET', '/technician/van'),
+    catalog: () => req('GET', '/technician/catalog'),
+    translate: async (text, to) => (await req<{ text: string }>('POST', '/technician/translate', { text, to })).text,
     stockRequests: () => req('GET', '/technician/stock-requests'),
     requestStock: (lines, note) => req('POST', '/technician/stock-requests', { lines, note }),
     receiveStock: (id) => req('POST', `/technician/stock-requests/${id}/receive`),

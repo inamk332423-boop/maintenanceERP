@@ -45,7 +45,7 @@ export function TopBar({ title, onBack, right }: { title: string; onBack: () => 
   return (
     <View style={{ paddingTop: ins.top + 8, paddingHorizontal: 12, paddingBottom: 10, backgroundColor: C.surface, flexDirection: 'row', alignItems: 'center', gap: 6, borderBottomWidth: 1, borderBottomColor: C.line }}>
       <Pressable onPress={onBack} hitSlop={10} style={{ padding: 8 }} accessibilityRole="button" accessibilityLabel="Back"><Icon name="chevron-back" size={26} color={C.brand} /></Pressable>
-      <Text style={{ flex: 1, fontSize: 18, fontWeight: '800', color: C.ink }} numberOfLines={1}>{title}</Text>
+      <Text style={{ flex: 1, fontSize: 20, fontWeight: '800', color: C.ink }} numberOfLines={1}>{title}</Text>
       {right}
     </View>
   );
@@ -104,7 +104,7 @@ export function Field({ label, error, ...p }: TextInputProps & { label: string; 
     <View style={{ gap: 5 }}>
       <Text style={s.label}>{label}</Text>
       <TextInput placeholderTextColor="#9AA9B1" {...p} style={[s.input, error ? { borderColor: C.crit } : null, p.style]} />
-      {error ? <Text style={{ color: C.crit, fontSize: 13 }}>{error}</Text> : null}
+      {error ? <Text style={{ color: C.crit, fontSize: 15 }}>{error}</Text> : null}
     </View>
   );
 }
@@ -125,8 +125,8 @@ export function Empty({ icon, title, text }: { icon: IconName; title: string; te
   return (
     <View style={{ alignItems: 'center', gap: 8, paddingVertical: 36, paddingHorizontal: 24 }}>
       <View style={{ width: 76, height: 76, borderRadius: 38, backgroundColor: C.brandSoft, alignItems: 'center', justifyContent: 'center' }}><Icon name={icon} size={36} color={C.brand} /></View>
-      <Text style={{ fontSize: 17, fontWeight: '800', color: C.ink, textAlign: 'center' }}>{title}</Text>
-      {text ? <Text style={{ color: C.muted, textAlign: 'center', fontSize: 14 }}>{text}</Text> : null}
+      <Text style={{ fontSize: 19, fontWeight: '800', color: C.ink, textAlign: 'center' }}>{title}</Text>
+      {text ? <Text style={{ color: C.muted, textAlign: 'center', fontSize: 16 }}>{text}</Text> : null}
     </View>
   );
 }
@@ -137,9 +137,9 @@ export function Tile({ icon, label, onPress, badge, tone = C.brand }: { icon: Ic
     <Pressable onPress={() => { tap(); onPress(); }} style={({ pressed }) => [s.tile, SHADOW, { transform: [{ scale: pressed ? 0.96 : 1 }] }]} accessibilityRole="button" accessibilityLabel={label}>
       <View style={{ width: 46, height: 46, borderRadius: 14, backgroundColor: tone + '1A', alignItems: 'center', justifyContent: 'center' }}>
         <Icon name={icon} size={24} color={tone} />
-        {badge ? <View style={s.badge}><Text style={{ color: '#fff', fontSize: 11, fontWeight: '800' }}>{badge}</Text></View> : null}
+        {badge ? <View style={s.badge}><Text style={{ color: '#fff', fontSize: 12, fontWeight: '800' }}>{badge}</Text></View> : null}
       </View>
-      <Text style={{ fontSize: 13, fontWeight: '700', color: C.ink, textAlign: 'center' }} numberOfLines={2}>{label}</Text>
+      <Text style={{ fontSize: 15, fontWeight: '700', color: C.ink, textAlign: 'center' }} numberOfLines={2}>{label}</Text>
     </Pressable>
   );
 }
@@ -157,16 +157,16 @@ export function Segmented<T extends string>({ value, onChange, options }: { valu
 }
 
 const s = StyleSheet.create({
-  h1: { fontSize: 26, fontWeight: '800', color: C.ink },
-  h2: { fontSize: 18, fontWeight: '800', color: C.ink },
-  muted: { fontSize: 14, color: C.muted },
+  h1: { fontSize: 29, fontWeight: '800', color: C.ink },
+  h2: { fontSize: 20, fontWeight: '800', color: C.ink },
+  muted: { fontSize: 16, color: C.muted },
   card: { backgroundColor: C.surface, borderRadius: R.card, padding: 16, gap: 8, ...SHADOW },
   btn: { borderRadius: R.btn, borderWidth: 1, paddingHorizontal: 18, alignItems: 'center', justifyContent: 'center', flexDirection: 'row', gap: 8 },
   btnText: { fontWeight: '800' },
   pill: { borderRadius: R.pill, paddingHorizontal: 10, paddingVertical: 4, alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 4 },
-  pillText: { fontSize: 12, fontWeight: '800' },
-  label: { fontSize: 13, fontWeight: '700', color: C.muted },
-  input: { borderWidth: 1, borderColor: C.line, borderRadius: 12, backgroundColor: '#fff', paddingHorizontal: 14, paddingVertical: 13, fontSize: 16, color: C.ink },
+  pillText: { fontSize: 13, fontWeight: '800' },
+  label: { fontSize: 15, fontWeight: '700', color: C.muted },
+  input: { borderWidth: 1, borderColor: C.line, borderRadius: 12, backgroundColor: '#fff', paddingHorizontal: 14, paddingVertical: 13, fontSize: 18, color: C.ink },
   tile: { flex: 1, backgroundColor: C.surface, borderRadius: 18, paddingVertical: 14, paddingHorizontal: 6, alignItems: 'center', gap: 8, minHeight: 100 },
   badge: { position: 'absolute', top: -6, right: -8, minWidth: 20, height: 20, borderRadius: 10, backgroundColor: C.crit, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 4 },
 });

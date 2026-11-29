@@ -19,7 +19,7 @@ export default function TabsLayout() {
         headerShown: false,
         tabBarActiveTintColor: C.brand,
         tabBarInactiveTintColor: '#8A9AA3',
-        tabBarLabelStyle: { fontSize: 11, fontWeight: '700', marginBottom: Platform.OS === 'ios' ? 0 : 6 },
+        tabBarLabelStyle: { fontSize: 12, fontWeight: '700', marginBottom: Platform.OS === 'ios' ? 0 : 6 },
         tabBarStyle: { height: Platform.OS === 'ios' ? 88 : 68, paddingTop: 8, backgroundColor: '#fff', borderTopWidth: 0, ...SHADOW, shadowOffset: { width: 0, height: -3 } },
         tabBarBadgeStyle: { backgroundColor: C.crit, color: '#fff', fontWeight: '800' },
       }}

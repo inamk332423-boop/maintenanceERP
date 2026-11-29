@@ -25,11 +25,11 @@ export default function RequestStock() {
       <Card>
         {van.map((v) => (
           <Row key={v.sku} between>
-            <Text style={{ flex: 1, color: C.ink, fontSize: 16 }}>{v.name} <Text style={{ color: C.muted }}>({v.qty})</Text></Text>
+            <Text style={{ flex: 1, color: C.ink, fontSize: 18 }}>{v.name} <Text style={{ color: C.muted }}>({v.qty})</Text></Text>
             <Row>
-              <Pressable onPress={() => setQty((q) => ({ ...q, [v.sku]: Math.max(0, (q[v.sku] ?? 0) - 1) }))} style={{ padding: 10 }}><Text style={{ fontSize: 22, color: C.brand }}>-</Text></Pressable>
-              <Text style={{ minWidth: 20, textAlign: 'center', fontWeight: '800', fontSize: 16 }}>{qty[v.sku] ?? 0}</Text>
-              <Pressable onPress={() => setQty((q) => ({ ...q, [v.sku]: (q[v.sku] ?? 0) + 1 }))} style={{ padding: 10 }}><Text style={{ fontSize: 22, color: C.brand }}>+</Text></Pressable>
+              <Pressable onPress={() => setQty((q) => ({ ...q, [v.sku]: Math.max(0, (q[v.sku] ?? 0) - 1) }))} style={{ padding: 10 }}><Text style={{ fontSize: 25, color: C.brand }}>-</Text></Pressable>
+              <Text style={{ minWidth: 20, textAlign: 'center', fontWeight: '800', fontSize: 18 }}>{qty[v.sku] ?? 0}</Text>
+              <Pressable onPress={() => setQty((q) => ({ ...q, [v.sku]: (q[v.sku] ?? 0) + 1 }))} style={{ padding: 10 }}><Text style={{ fontSize: 25, color: C.brand }}>+</Text></Pressable>
             </Row>
           </Row>
         ))}

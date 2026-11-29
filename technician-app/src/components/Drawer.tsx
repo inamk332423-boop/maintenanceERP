@@ -4,6 +4,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useApp } from '../app-context';
+import { LANGS } from '../i18n';
 import { Icon, IconName } from './ui';
 import { initials } from '../util';
 import { C, PRI } from '../theme';
@@ -45,6 +46,8 @@ export function DrawerProvider({ children }: { children: React.ReactNode }) {
     { icon: 'cube', label: t('Parts'), to: '/parts' },
     { icon: 'notifications', label: t('Alerts'), to: '/alerts', badge: unread },
     { icon: 'time', label: t('Attendance'), to: '/attendance' },
+    { icon: 'list', label: t('Spare part list'), to: '/spare-parts' },
+    { icon: 'document-text', label: t('Reports'), to: '/reports', tone: '#245BC4' },
     { icon: 'swap-vertical', label: t('Request from warehouse'), to: '/request-stock' },
     { icon: 'receipt', label: t('Expense claim'), to: '/expense', tone: '#B45309' },
     { icon: 'business', label: t('New supplier'), to: '/supplier', tone: '#6B4FBB' },
@@ -62,9 +65,9 @@ export function DrawerProvider({ children }: { children: React.ReactNode }) {
           <Animated.View style={{ position: 'absolute', top: 0, bottom: 0, start: 0, width: w, backgroundColor: '#fff', transform: [{ translateX: x.interpolate({ inputRange: [0, 1], outputRange: [dir * w, 0] }) }], shadowColor: '#000', shadowOpacity: 0.25, shadowRadius: 16, elevation: 16 }}>
             <LinearGradient colors={[C.brand, '#0B3F5E']} style={{ paddingTop: insets.top + 24, paddingBottom: 20, paddingHorizontal: 20, gap: 10 }}>
               <View style={{ width: 60, height: 60, borderRadius: 30, backgroundColor: 'rgba(255,255,255,0.2)', alignItems: 'center', justifyContent: 'center' }}>
-                <Text style={{ color: '#fff', fontWeight: '900', fontSize: 22 }}>{initials(session?.name ?? '')}</Text>
+                <Text style={{ color: '#fff', fontWeight: '900', fontSize: 25 }}>{initials(session?.name ?? '')}</Text>
               </View>
-              <Text style={{ color: '#fff', fontSize: 20, fontWeight: '900' }}>{lang === 'ar' ? session?.nameAr : session?.name}</Text>
+              <Text style={{ color: '#fff', fontSize: 22, fontWeight: '900' }}>{lang === 'en' ? session?.name : session?.nameAr}</Text>
               <Text style={{ color: 'rgba(255,255,255,0.85)' }}>{session?.vehicle.plate} {'·'} {session?.vehicle.name}</Text>
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
                 <View style={{ width: 9, height: 9, borderRadius: 5, backgroundColor: onDuty ? '#4ADE80' : '#FCA5A5' }} />
@@ -77,19 +80,19 @@ export function DrawerProvider({ children }: { children: React.ReactNode }) {
                   <View style={{ width: 38, height: 38, borderRadius: 12, backgroundColor: (it.tone ?? C.brand) + '1A', alignItems: 'center', justifyContent: 'center' }}>
                     <Icon name={it.icon} size={20} color={it.tone ?? C.brand} />
                   </View>
-                  <Text style={{ flex: 1, fontSize: 16, fontWeight: '700', color: C.ink }}>{it.label}</Text>
-                  {it.badge ? <View style={{ minWidth: 22, height: 22, paddingHorizontal: 6, borderRadius: 11, backgroundColor: PRI.urgent, alignItems: 'center', justifyContent: 'center' }}><Text style={{ color: '#fff', fontWeight: '800', fontSize: 12 }}>{it.badge}</Text></View> : null}
+                  <Text style={{ flex: 1, fontSize: 18, fontWeight: '700', color: C.ink }}>{it.label}</Text>
+                  {it.badge ? <View style={{ minWidth: 22, height: 22, paddingHorizontal: 6, borderRadius: 11, backgroundColor: PRI.urgent, alignItems: 'center', justifyContent: 'center' }}><Text style={{ color: '#fff', fontWeight: '800', fontSize: 13 }}>{it.badge}</Text></View> : null}
                 </Pressable>
               ))}
               <View style={{ height: 1, backgroundColor: C.line, marginVertical: 8 }} />
-              <Pressable onPress={() => { void setLang(lang === 'en' ? 'ar' : 'en'); }} style={{ flexDirection: 'row', alignItems: 'center', gap: 12, padding: 10 }}>
+              <Pressable onPress={() => { void setLang(LANGS[(LANGS.findIndex((x) => x.value === lang) + 1) % LANGS.length].value); }} style={{ flexDirection: 'row', alignItems: 'center', gap: 12, padding: 10 }}>
                 <View style={{ width: 38, height: 38, borderRadius: 12, backgroundColor: C.brand + '1A', alignItems: 'center', justifyContent: 'center' }}><Icon name="language" size={20} color={C.brand} /></View>
-                <Text style={{ flex: 1, fontSize: 16, fontWeight: '700', color: C.ink }}>{t('Language')}</Text>
-                <Text style={{ color: C.brand, fontWeight: '800' }}>{lang === 'en' ? 'العربية' : 'English'}</Text>
+                <Text style={{ flex: 1, fontSize: 18, fontWeight: '700', color: C.ink }}>{t('Language')}</Text>
+                <Text style={{ color: C.brand, fontWeight: '800' }}>{LANGS[(LANGS.findIndex((x) => x.value === lang) + 1) % LANGS.length].label}</Text>
               </Pressable>
               <Pressable onPress={async () => { close(); await logout(); router.replace('/login'); }} style={{ flexDirection: 'row', alignItems: 'center', gap: 12, padding: 10 }}>
                 <View style={{ width: 38, height: 38, borderRadius: 12, backgroundColor: '#FEE2E2', alignItems: 'center', justifyContent: 'center' }}><Icon name="log-out" size={20} color="#B91C1C" /></View>
-                <Text style={{ flex: 1, fontSize: 16, fontWeight: '700', color: '#B91C1C' }}>{t('Sign out')}</Text>
+                <Text style={{ flex: 1, fontSize: 18, fontWeight: '700', color: '#B91C1C' }}>{t('Sign out')}</Text>
               </Pressable>
             </ScrollView>
           </Animated.View>

@@ -56,12 +56,12 @@ export function AlertOverlay() {
 const st = StyleSheet.create({
   scrim: { flex: 1, backgroundColor: 'rgba(19,36,44,0.82)', alignItems: 'center', justifyContent: 'center', padding: 16 },
   card: { backgroundColor: '#fff', borderRadius: 18, borderTopWidth: 8, padding: 22, alignItems: 'center', gap: 10, alignSelf: 'stretch' },
-  bell: { fontSize: 54 },
-  kind: { fontSize: 13, letterSpacing: 1.4, fontWeight: '700', color: C.muted },
-  id: { fontSize: 40, fontWeight: '800', color: C.ink },
+  bell: { fontSize: 60 },
+  kind: { fontSize: 15, letterSpacing: 1.4, fontWeight: '700', color: C.muted },
+  id: { fontSize: 45, fontWeight: '800', color: C.ink },
   pri: { backgroundColor: C.crit, borderRadius: 99, paddingHorizontal: 14, paddingVertical: 4 },
   priText: { color: '#fff', fontWeight: '800', letterSpacing: 1 },
-  line: { fontSize: 18, fontWeight: '600', color: C.ink, textAlign: 'center' },
-  sub: { fontSize: 15, color: C.muted, textAlign: 'center' },
-  more: { fontSize: 14, color: C.muted },
+  line: { fontSize: 20, fontWeight: '600', color: C.ink, textAlign: 'center' },
+  sub: { fontSize: 17, color: C.muted, textAlign: 'center' },
+  more: { fontSize: 16, color: C.muted },
 });

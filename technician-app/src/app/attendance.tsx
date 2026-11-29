@@ -14,7 +14,7 @@ export default function Attendance() {
       <Row between>
         <Row gap={10}>
           <Icon name="chevron-back" size={28} color="#fff" />
-          <Text onPress={() => router.back()} style={{ color: '#fff', fontSize: 26, fontWeight: '900' }}>{t('Attendance')}</Text>
+          <Text onPress={() => router.back()} style={{ color: '#fff', fontSize: 29, fontWeight: '900' }}>{t('Attendance')}</Text>
         </Row>
         <Pill text={onDuty ? t('On duty') : t('Off duty')} tone="onDark" icon={onDuty ? 'radio-button-on' : 'radio-button-off'} />
       </Row>
@@ -24,7 +24,7 @@ export default function Attendance() {
   return (
     <Screen hero={hero}>
       <Card style={{ gap: 12 }}>
-        <Text style={{ fontSize: 18, fontWeight: '800', color: C.ink }}>{onDuty && last ? `${t('On duty')} · ${elapsed(last.in.at)}` : t('You are off duty')}</Text>
+        <Text style={{ fontSize: 20, fontWeight: '800', color: C.ink }}>{onDuty && last ? `${t('On duty')} · ${elapsed(last.in.at)}` : t('You are off duty')}</Text>
         <Btn big kind="primary" icon={onDuty ? 'log-out-outline' : 'log-in-outline'} title={onDuty ? t('Punch out') : t('Punch in')} onPress={() => router.push({ pathname: '/odometer', params: { kind: onDuty ? 'out' : 'in' } })} />
       </Card>
       {a?.sessions.length ? <Section title={t('Today')} /> : null}

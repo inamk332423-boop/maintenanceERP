@@ -33,16 +33,16 @@ export default function Home() {
         <Row gap={12}>
           <MenuButton />
           <View style={{ width: 50, height: 50, borderRadius: 25, backgroundColor: 'rgba(255,255,255,0.2)', alignItems: 'center', justifyContent: 'center' }}>
-            <Text style={{ color: '#fff', fontWeight: '900', fontSize: 18 }}>{initials(session?.name ?? '')}</Text>
+            <Text style={{ color: '#fff', fontWeight: '900', fontSize: 20 }}>{initials(session?.name ?? '')}</Text>
           </View>
           <View>
-            <Text style={{ color: 'rgba(255,255,255,0.8)', fontSize: 14 }}>{greeting(t)}</Text>
-            <Text style={{ color: '#fff', fontSize: 22, fontWeight: '900' }}>{name.split(' ')[0]}</Text>
+            <Text style={{ color: 'rgba(255,255,255,0.8)', fontSize: 16 }}>{greeting(t)}</Text>
+            <Text style={{ color: '#fff', fontSize: 25, fontWeight: '900' }}>{name.split(' ')[0]}</Text>
           </View>
         </Row>
         <Pressable onPress={() => router.push('/alerts')} hitSlop={10} style={{ width: 46, height: 46, borderRadius: 23, backgroundColor: 'rgba(255,255,255,0.18)', alignItems: 'center', justifyContent: 'center' }} accessibilityLabel={t('Alerts')}>
           <Icon name="notifications" size={22} color="#fff" />
-          {unread ? <View style={{ position: 'absolute', top: 2, right: 2, minWidth: 18, height: 18, borderRadius: 9, backgroundColor: C.accent, alignItems: 'center', justifyContent: 'center' }}><Text style={{ fontSize: 11, fontWeight: '900', color: C.ink }}>{unread}</Text></View> : null}
+          {unread ? <View style={{ position: 'absolute', top: 2, right: 2, minWidth: 18, height: 18, borderRadius: 9, backgroundColor: C.accent, alignItems: 'center', justifyContent: 'center' }}><Text style={{ fontSize: 12, fontWeight: '900', color: C.ink }}>{unread}</Text></View> : null}
         </Pressable>
       </Row>
       <Row wrap gap={8}>
@@ -54,7 +54,7 @@ export default function Home() {
           <View style={{ flex: 1 }}>
             <Row gap={8}>
               <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: onDuty ? '#4ADE80' : '#FCA5A5' }} />
-              <Text style={{ color: '#fff', fontWeight: '800', fontSize: 16 }}>{onDuty ? t('On duty') : t('Off duty')}</Text>
+              <Text style={{ color: '#fff', fontWeight: '800', fontSize: 18 }}>{onDuty ? t('On duty') : t('Off duty')}</Text>
             </Row>
             <Text style={{ color: 'rgba(255,255,255,0.8)', marginTop: 2 }}>{onDuty && last ? `${t('since')} ${clock(last.in.at)} · ${elapsed(last.in.at)}` : t('Punch in to start your day')}</Text>
           </View>
@@ -84,10 +84,10 @@ export default function Home() {
       {featured ? (
         <Card style={{ padding: 18, gap: 10 }} stripe={PRI[featured.pri]}>
           <Row between>
-            <Row gap={8}><Text style={{ color: C.brand, fontWeight: '900', fontSize: 24 }}>{featured.id}</Text>{newForFeatured ? <Pill text={t('NEW')} tone="crit" icon="sparkles" /> : null}</Row>
+            <Row gap={8}><Text style={{ color: C.brand, fontWeight: '900', fontSize: 27 }}>{featured.id}</Text>{newForFeatured ? <Pill text={t('NEW')} tone="crit" icon="sparkles" /> : null}</Row>
             {priPill(featured.pri, t)}
           </Row>
-          <Text style={{ fontSize: 19, fontWeight: '800', color: C.ink }}>{featured.title}</Text>
+          <Text style={{ fontSize: 21, fontWeight: '800', color: C.ink }}>{featured.title}</Text>
           <Row gap={6}><Icon name="business-outline" size={16} color={C.muted} /><Text style={{ color: C.muted, flex: 1 }}>{featured.cust}</Text></Row>
           <Row gap={6}><Icon name="location-outline" size={16} color={C.muted} /><Text style={{ color: C.muted, flex: 1 }}>{featured.site}</Text></Row>
           <Row gap={6}><Icon name="time-outline" size={16} color={C.muted} /><Text style={{ color: C.muted }}>{hh(featured.start)} - {hh(featured.start + featured.dur)}</Text>{statusPill(featured, t)}</Row>
@@ -101,8 +101,8 @@ export default function Home() {
       )}
 
       <Row gap={10}>
-        <Tile icon="cube" label={t('Parts')} onPress={() => router.push('/parts')} />
-        <Tile icon="time" label={t('Attendance')} onPress={() => router.push('/attendance')} />
+        <Tile icon="list" label={t('Spare part list')} onPress={() => router.push('/spare-parts')} />
+        <Tile icon="document-text" label={t('Reports')} onPress={() => router.push('/reports')} tone="#245BC4" />
         <Tile icon="receipt" label={t('Expense claim')} onPress={() => router.push('/expense')} tone="#B45309" />
         <Tile icon="business" label={t('New supplier')} onPress={() => router.push('/supplier')} tone="#6B4FBB" />
       </Row>

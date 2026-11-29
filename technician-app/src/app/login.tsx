@@ -28,8 +28,8 @@ export default function Login() {
         <View style={{ width: 92, height: 92, borderRadius: 28, backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center' }}>
           <Icon name="construct" size={50} color={C.brand} />
         </View>
-        <Text style={{ color: '#fff', fontSize: 32, fontWeight: '900' }}>ServicePro</Text>
-        <Text style={{ color: 'rgba(255,255,255,0.85)', fontSize: 16 }}>{t('Technician')}</Text>
+        <Text style={{ color: '#fff', fontSize: 36, fontWeight: '900' }}>ServicePro</Text>
+        <Text style={{ color: 'rgba(255,255,255,0.85)', fontSize: 18 }}>{t('Technician')}</Text>
       </LinearGradient>
       <View style={{ paddingHorizontal: 20, marginTop: -40, gap: 14 }}>
         <Card style={{ padding: 20, gap: 14 }}>

@@ -17,7 +17,7 @@ const KIND: Record<string, { icon: IconName; color: string }> = {
 export default function Alerts() {
   const { alerts, unread, markRead, ack, t } = useApp();
   return (
-    <Screen hero={<Hero compact><Row between><Row gap={12}><MenuButton /><Text style={{ color: '#fff', fontSize: 28, fontWeight: '900' }}>{t('Alerts')}</Text></Row>{unread ? <Btn kind="light" title={t('Mark all as read')} onPress={() => { void markRead(); }} /> : null}</Row></Hero>}>
+    <Screen hero={<Hero compact><Row between><Row gap={12}><MenuButton /><Text style={{ color: '#fff', fontSize: 31, fontWeight: '900' }}>{t('Alerts')}</Text></Row>{unread ? <Btn kind="light" title={t('Mark all as read')} onPress={() => { void markRead(); }} /> : null}</Row></Hero>}>
       {alerts.length === 0 ? <Empty icon="notifications-off" title={t('No alerts yet')} text={t('New jobs assigned to you by the office appear here.')} /> : null}
       {alerts.map((a) => {
         const k = KIND[a.kind] ?? KIND.assigned;
@@ -26,7 +26,7 @@ export default function Alerts() {
             <View style={{ width: 44, height: 44, borderRadius: 14, backgroundColor: k.color + '1A', alignItems: 'center', justifyContent: 'center' }}><Icon name={k.icon} size={22} color={k.color} /></View>
             <View style={{ flex: 1, gap: 4 }}>
               <Row between>
-                <Text style={{ fontWeight: '800', color: C.ink, fontSize: 16, flex: 1 }}>{t(a.title)}</Text>
+                <Text style={{ fontWeight: '800', color: C.ink, fontSize: 18, flex: 1 }}>{t(a.title)}</Text>
                 {a.read ? null : <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: C.brand }} />}
               </Row>
               {a.body.split('\n').map((l, i) => <Text key={i} style={{ color: i ? C.muted : C.ink, fontSize: i ? 14 : 15 }}>{l}</Text>)}

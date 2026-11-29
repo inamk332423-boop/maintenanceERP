@@ -59,8 +59,8 @@ export function CameraCapture({ visible, title, onCapture, onScan, onCancel, sca
 const SAMPLE = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNsaGj4DwAFhgKAkU3x1wAAAABJRU5ErkJggg==';
 
 const st = StyleSheet.create({
-  title: { color: '#fff', fontSize: 17, fontWeight: '700', textAlign: 'center', paddingVertical: 12 },
+  title: { color: '#fff', fontSize: 19, fontWeight: '700', textAlign: 'center', paddingVertical: 12 },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 12, padding: 24 },
-  msg: { color: '#fff', fontSize: 16 },
+  msg: { color: '#fff', fontSize: 18 },
   bar: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', padding: 14, backgroundColor: C.ink },
 });

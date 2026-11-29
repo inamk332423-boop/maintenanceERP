@@ -123,6 +123,16 @@ Every customer and every supplier has a unique code that the system assigns (cus
 
 **Site reports.** The Site reports list has a separate Customer column after Job.
 
+**Quotations (Jobs menu).** Prepare a quotation and proposal for a customer: pick the customer, write the scope of work, add lines from the product list, set the validity and the terms, then save a draft or save and send. Sending downloads the A4 PDF and opens WhatsApp to the customer's mobile. Track Draft, Sent, Accepted, Rejected and Expired, see the win rate, and turn an accepted quotation into a job sheet. A quotation can start from a site visit report, which fills in the scope, the parts and the labour hours.
+
+**Initial visit report and customer feedback.** A job of type Site visit has its own report, different from the confirmed job sheet: machine check, the fault found, the recommended action, the parts needed and the estimated hours. It shows in the job drawer with a PDF download and a Prepare quotation button. Finished jobs also show the customer rating (happy, satisfied, unsatisfied, given only on the technician phone; the customer signs the printed PDF, not on screen), the customer remarks, and the technician name, badge ID and mobile. Technician expense claims can be linked to a job sheet.
+
+**Text size.** Use the A− and A+ buttons in the top bar to change the text size of the admin pages (Normal, Large, Extra large, Huge). The choice is remembered on this device; the default is Large. The printed invoice and note sheets are not affected.
+
+**Home screen.** The Dashboard now opens like an app launcher: a greeting and large coloured app tiles (Customers, Jobs, Technicians, Stock, Purchases, Accounting, Reports, Settings) with their alert counts. Click a tile to open that module. The KPI cards, technicians and needs-attention lists sit below. Text across the admin is about 14% larger.
+
+**Credit and debit notes (Accounting, Sales).** Four note types: credit note and debit note to a customer (against an issued invoice), and debit note to a supplier / credit note from a supplier (returns and price differences). A credit note is limited to what is left on the invoice; the invoice balance, the unpaid list and any refund due update at once. Every note posts to the accounts (sales, output VAT and receivables, or payables, stock and input VAT), gets its own number (CN, DN, PDN, PCN), has a bilingual A4 view with a ZATCA QR for customer notes and a PDF download, and can be cancelled, which posts a reversing entry.
+
 **Idle technicians first.** On Technician activity (and the Technicians today card on the Dashboard), technicians who are on duty but have no job in progress are listed at the top, longest idle first, highlighted, with a count (for example 4 / 10) and a Give a job button that opens Job assignment. Below them come technicians not punched in, then those travelling or on site, then those off duty.
 
 **Enlarge the map.** On the Job assignment page (and Technician activity), double-click or double-tap the map to open it large over the page, with each technician's live status (moving, stopped, on site, idle). Double-click it again, press Close or Esc, or click outside it to go back. Clicking a technician on the map opens their activity, and clicking a job pin (J...) opens that job sheet. The enlarged map keeps updating live.

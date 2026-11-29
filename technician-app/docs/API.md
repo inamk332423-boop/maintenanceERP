@@ -38,3 +38,10 @@ The app shows the full-screen alert, with a loud sound and vibration, when an al
 2. **Polling.** The app also asks `GET /technician/alerts` every 8 seconds while it is open.
 
 Alert kinds: `assigned`, `changed`, `removed`, `parts`. `pri` is `urgent` or `high` for the red alert.
+
+## Added endpoints
+
+- `GET /technician/catalog` returns `[{ sku, name, brand, price, van, main }]`, the full spare part list with this van's stock and the main warehouse stock.
+- `POST /technician/translate` with `{ text, to: 'en' | 'ar' | 'ur' }` returns `{ text }`, the translated text.
+- Job `work` now also carries `custRemarks`, `rating` (`happy`, `satisfied`, `unsatisfied`) and, for Visit jobs, `visit` (`machine`, `faultType`, `fault`, `recommendation`, `partsNeeded`, `estHours`, `photos`).
+- The session and jobs carry `badge`, `mobile`, `custContact` and `custMobile`. Expenses carry `jobId` and `attachments` (original invoice photos).
