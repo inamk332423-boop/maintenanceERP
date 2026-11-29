@@ -125,13 +125,15 @@ Every customer and every supplier has a unique code that the system assigns (cus
 
 **Sales module (own menu and home tile).** Sales overview (open quotations, orders to deliver and invoice, invoiced this month, unpaid, overdue, credits and returns, a sales flow and the latest documents), Quotations, Sales orders (draft, confirmed, delivered with a delivery note PDF, invoiced; an accepted quotation becomes a sales order), Invoices, Credit notes, Debit notes, Return invoices (credit the amount and optionally put the returned parts back in the warehouse), Customer payments (every receipt) and Receivables and statements (what each customer owes by age, plus a printable customer statement). Supplier notes are in Purchasing.
 
-**Search.** The magnifier in the top bar (or Ctrl+K, or /) opens a search over menus and data: modules, customers, suppliers, parts, services and SKU, invoices, quotations, sales orders, credit, debit and return notes, job sheets, customer equipment, technicians, expenses and petty cash. Pick a result to open it.
+**Search.** Every page has a search bar in its header, on the right half next to the page name (the Dashboard has it in the blue banner). Type anything: modules and menus, customers, suppliers, parts, services and SKU, invoices, quotations, sales orders, credit, debit and return notes, job sheets, customer equipment, technicians, expenses and petty cash. Pick a result to open it. Ctrl+K or / jumps to the search bar.
 
 **Technician slide window.** On the technician phone, the three dots at the top left open a slide window with Profile, My documents (iqama and driving licence, with expiry warnings), Jobs, Parts, Alerts, Attendance, Petty cash, Expense claim and Language. The bottom bar keeps Jobs, Parts and Alerts.
 
 **Assign a job.** The technician drawer has an Assign a job button for every technician, and the idle badge on the Technicians today card is a button that opens Job assignment for the longest-idle technician.
 
 **New customer from a quotation or sales order.** Both forms have a "New customer: attach CR, VAT and address" button. It opens the new-customer form with Auto-fill from documents (attach the CR, VAT certificate and National Address and the fields fill themselves), then Save customer returns you to the quotation or order with the new customer selected and everything you typed kept. The customer's VAT number and national address now print on quotations and sales orders.
+
+**One click on a module.** In the top bar, clicking a module name opens its dropdown straight away, for every module. The first item of a module (for example Sales overview) is its home page.
 
 **Warehouse and Purchasing.** Two separate modules, each with its own menu, home tile and alert count. Warehouse: Inventory, Stock requests and Products. Purchasing: Pending approval, Purchase orders, All purchases, Suppliers and Supplier notes.
 
