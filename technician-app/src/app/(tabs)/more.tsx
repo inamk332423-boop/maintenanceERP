@@ -39,6 +39,8 @@ export default function Profile() {
       <Card style={{ paddingVertical: 4 }}>
         <Item icon="time" label={t('Attendance')} onPress={() => router.push('/attendance')} />
         <View style={{ height: 1, backgroundColor: C.line }} />
+        <Item icon="id-card" label={t('My documents')} onPress={() => router.push('/documents')} tone="#245BC4" />
+        <View style={{ height: 1, backgroundColor: C.line }} />
         <Item icon="wallet" label={t('Petty cash')} onPress={() => router.push('/petty')} tone="#17704A" />
         <View style={{ height: 1, backgroundColor: C.line }} />
         <Item icon="list" label={t('Spare part list')} onPress={() => router.push('/spare-parts')} />

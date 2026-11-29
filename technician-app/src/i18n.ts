@@ -177,6 +177,17 @@ AR['Salary advance and loan'] = 'السلفة والقرض';
 AR['Deducted from the salary each month'] = 'يُخصم من الراتب شهرياً';
 AR['No requests yet.'] = 'لا توجد طلبات بعد.';
 
+AR['My documents'] = 'مستنداتي';
+AR['Iqama (residence ID)'] = 'الإقامة';
+AR['Driving licence'] = 'رخصة القيادة';
+AR['Number'] = 'الرقم';
+AR['Expiry date'] = 'تاريخ الانتهاء';
+AR['Valid'] = 'سارية';
+AR['Expires soon'] = 'تنتهي قريباً';
+AR['Expired'] = 'منتهية';
+AR['days left'] = 'يوماً متبقية';
+AR['The office is told before a document expires. Renew it early so you can keep driving the company vehicle.'] = 'يُبلَّغ المكتب قبل انتهاء المستند. جدّده مبكراً لتستمر في قيادة مركبة الشركة.';
+
 export function translate(lang: Lang, s: string): string {
   return lang === 'ar' ? AR[s] ?? s : lang === 'ur' ? UR[s] ?? s : s;
 }

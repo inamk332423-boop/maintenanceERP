@@ -21,13 +21,22 @@ type Db = {
   n: number;
 };
 
-const KEY = 'sp-mock-db-v4';
+const KEY = 'sp-mock-db-v5';
 const USERS: Record<string, { pw: string; s: Omit<Session, 'token'> }> = {
   ahmed: { pw: 'Tech@123', s: { techId: 't1', badge: 'TB-1041', mobile: '+966 50 111 2041', name: 'Ahmed Al-Harbi', nameAr: 'أحمد الحربي', vehicle: { plate: 'JED 4821', name: 'Toyota Hilux' } } },
   faisal: { pw: 'Tech@123', s: { techId: 't2', badge: 'TB-1042', mobile: '+966 50 111 2042', name: 'Faisal Qureshi', nameAr: 'فيصل قريشي', vehicle: { plate: 'RYD 7305', name: 'Nissan Urvan' } } },
   omar: { pw: 'Tech@123', s: { techId: 't3', badge: 'TB-1043', mobile: '+966 50 111 2043', name: 'Omar Bakr', nameAr: 'عمر بكر', vehicle: { plate: 'JED 2290', name: 'Toyota Hiace' } } },
   khalid: { pw: 'Tech@123', s: { techId: 't4', badge: 'TB-1044', mobile: '+966 50 111 2044', name: 'Khalid Al-Dosari', nameAr: 'خالد الدوسري', vehicle: { plate: 'DMM 5518', name: 'Isuzu D-Max' } } },
 };
+
+const day = (n: number) => new Date(Date.now() + n * 864e5).toISOString().slice(0, 10);
+const DOCS: Record<string, { iqamaNo: string; iqamaExp: string; licNo: string; licExp: string }> = {
+  ahmed: { iqamaNo: '1087654321', iqamaExp: day(400), licNo: 'DL-2200137', licExp: day(300) },
+  faisal: { iqamaNo: '2412345678', iqamaExp: day(50), licNo: 'DL-2400268', licExp: day(700) },
+  omar: { iqamaNo: '1076543210', iqamaExp: day(900), licNo: 'DL-2600399', licExp: day(-10) },
+  khalid: { iqamaNo: '1098765432', iqamaExp: day(250), licNo: 'DL-2800530', licExp: day(25) },
+};
+Object.entries(USERS).forEach(([k, u]) => Object.assign(u.s, DOCS[k]));
 
 const CHK = {
   Breakdown: ['Diagnose the fault', 'Make equipment safe', 'Repair or replace part', 'Test under load', 'Clean up work area'],

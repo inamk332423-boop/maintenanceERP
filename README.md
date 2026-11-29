@@ -123,6 +123,14 @@ Every customer and every supplier has a unique code that the system assigns (cus
 
 **Site reports.** The Site reports list has a separate Customer column after Job.
 
+**Sales module (own menu and home tile).** Sales overview (open quotations, orders to deliver and invoice, invoiced this month, unpaid, overdue, credits and returns, a sales flow and the latest documents), Quotations, Sales orders (draft, confirmed, delivered with a delivery note PDF, invoiced; an accepted quotation becomes a sales order), Invoices, Credit notes, Debit notes, Return invoices (credit the amount and optionally put the returned parts back in the warehouse), Customer payments (every receipt) and Receivables and statements (what each customer owes by age, plus a printable customer statement). Supplier notes moved to Stock and purchases.
+
+**Search.** The magnifier in the top bar (or Ctrl+K, or /) opens a search over menus and data: modules, customers, suppliers, parts, services and SKU, invoices, quotations, sales orders, credit, debit and return notes, job sheets, customer equipment, technicians, expenses and petty cash. Pick a result to open it.
+
+**Technician slide window.** On the technician phone, the three dots at the top left open a slide window with Profile, My documents (iqama and driving licence, with expiry warnings), Jobs, Parts, Alerts, Attendance, Petty cash, Expense claim and Language. The bottom bar keeps Jobs, Parts and Alerts.
+
+**Assign a job.** The technician drawer has an Assign a job button for every technician, and the idle badge on the Technicians today card is a button that opens Job assignment for the longest-idle technician.
+
 **Stock and purchases.** Stock and Purchases are one module: Inventory, Stock requests, Products, Pending approval, Purchase orders, All purchases and Suppliers, in one menu and one home tile with a single alert count.
 
 **Stay signed in.** The sign-in screen has a "Keep me signed in on this device" box, ticked by default. The session is kept for 30 days on that browser, so you no longer sign in after closing it. Untick it on a shared computer, and press Sign out to end the session.

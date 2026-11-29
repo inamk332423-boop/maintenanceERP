@@ -1,7 +1,7 @@
 export type Priority = 'normal' | 'high' | 'urgent';
 export type JobStatus = 'assigned' | 'enroute' | 'onsite' | 'done';
 
-export type Session = { token: string; techId: string; name: string; nameAr: string; badge: string; mobile: string; vehicle: { plate: string; name: string } };
+export type Session = { token: string; techId: string; name: string; nameAr: string; badge: string; mobile: string; iqamaNo?: string; iqamaExp?: string; licNo?: string; licExp?: string; vehicle: { plate: string; name: string } };
 
 export type MachinePart = { no: string; name: string; qty: number; sku?: string };
 
