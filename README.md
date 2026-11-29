@@ -131,6 +131,8 @@ Every customer and every supplier has a unique code that the system assigns (cus
 
 **Assign a job.** The technician drawer has an Assign a job button for every technician, and the idle badge on the Technicians today card is a button that opens Job assignment for the longest-idle technician.
 
+**New customer from a quotation or sales order.** Both forms have a "New customer: attach CR, VAT and address" button. It opens the new-customer form with Auto-fill from documents (attach the CR, VAT certificate and National Address and the fields fill themselves), then Save customer returns you to the quotation or order with the new customer selected and everything you typed kept. The customer's VAT number and national address now print on quotations and sales orders.
+
 **Stock and purchases.** Stock and Purchases are one module: Inventory, Stock requests, Products, Pending approval, Purchase orders, All purchases and Suppliers, in one menu and one home tile with a single alert count.
 
 **Stay signed in.** The sign-in screen has a "Keep me signed in on this device" box, ticked by default. The session is kept for 30 days on that browser, so you no longer sign in after closing it. Untick it on a shared computer, and press Sign out to end the session.
