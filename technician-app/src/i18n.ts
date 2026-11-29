@@ -168,6 +168,15 @@ AR['Waiting for approval'] = 'بانتظار الاعتماد';
 AR['No invoices waiting. Add expenses with a photo of the original invoice.'] = 'لا توجد فواتير بالانتظار. أضف مصروفاً مع صورة الفاتورة الأصلية.';
 AR['Sent to the office'] = 'أُرسلت إلى المكتب';
 
+AR['Ask for petty cash'] = 'اطلب عهدة نقدية';
+AR['Ask for a salary advance'] = 'اطلب سلفة على الراتب';
+AR['Ask for a loan'] = 'اطلب قرضاً';
+AR['Salary advance'] = 'سلفة على الراتب';
+AR['Cash loan'] = 'قرض نقدي';
+AR['Salary advance and loan'] = 'السلفة والقرض';
+AR['Deducted from the salary each month'] = 'يُخصم من الراتب شهرياً';
+AR['No requests yet.'] = 'لا توجد طلبات بعد.';
+
 export function translate(lang: Lang, s: string): string {
   return lang === 'ar' ? AR[s] ?? s : lang === 'ur' ? UR[s] ?? s : s;
 }

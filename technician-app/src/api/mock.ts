@@ -17,10 +17,11 @@ type Db = {
   expenses: Expense[];
   petty: PettyRequest[];
   loan: { bal: number; inst: number };
+  adv: { bal: number; inst: number };
   n: number;
 };
 
-const KEY = 'sp-mock-db-v3';
+const KEY = 'sp-mock-db-v4';
 const USERS: Record<string, { pw: string; s: Omit<Session, 'token'> }> = {
   ahmed: { pw: 'Tech@123', s: { techId: 't1', badge: 'TB-1041', mobile: '+966 50 111 2041', name: 'Ahmed Al-Harbi', nameAr: 'أحمد الحربي', vehicle: { plate: 'JED 4821', name: 'Toyota Hilux' } } },
   faisal: { pw: 'Tech@123', s: { techId: 't2', badge: 'TB-1042', mobile: '+966 50 111 2042', name: 'Faisal Qureshi', nameAr: 'فيصل قريشي', vehicle: { plate: 'RYD 7305', name: 'Nissan Urvan' } } },
@@ -91,6 +92,7 @@ function seed(techId: string): Db {
     expenses: [],
     petty: [{ id: 'PC-0001', at: Date.now() - 2 * 864e5, kind: 'request', amount: 500, reason: 'Fuel and materials', status: 'paid', paidAmt: 500 }],
     loan: { bal: techId === 't4' ? 3000 : 0, inst: techId === 't4' ? 500 : 0 },
+    adv: { bal: 0, inst: 0 },
     n: 100,
   };
 }
@@ -192,18 +194,18 @@ export const mockApi: Api = {
   async pettyCash() {
     const d = await load();
     const spent = d.expenses.filter((x) => x.source === 'petty' && x.status === 'approved').reduce((s, x) => s + x.amount, 0);
-    const given = d.petty.filter((r) => r.status === 'paid' && r.kind !== 'loan').reduce((s, r) => s + (r.paidAmt ?? 0), 0);
+    const given = d.petty.filter((r) => r.status === 'paid' && r.kind === 'request').reduce((s, r) => s + (r.paidAmt ?? 0), 0);
     const dt = new Date(); dt.setDate(dt.getDate() + ((4 - dt.getDay() + 7) % 7));
     const unsub = d.expenses.filter((x) => x.source === 'petty' && x.status === 'pending' && !x.settlementId);
     return {
-      wallet: Math.round((given - spent) * 100) / 100, limit: 1000, max: 500, loanBalance: d.loan.bal, loanInstalment: d.loan.inst,
+      wallet: Math.round((given - spent) * 100) / 100, limit: 1000, max: 500, loanBalance: d.loan.bal, loanInstalment: d.loan.inst, advanceBalance: d.adv.bal, advanceInstalment: d.adv.inst,
       week: 'W' + Math.ceil(((Date.now() - new Date(dt.getFullYear(), 0, 1).getTime()) / 864e5 + 1) / 7), deadline: dt.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'short' }),
       overdue: unsub.some((x) => Date.now() - x.at > 7 * 864e5), requests: clone(d.petty), unsubmitted: clone(unsub), submitted: d.expenses.filter((x) => x.source === 'petty' && x.settlementId && x.status === 'pending').length,
     } as PettyCash;
   },
   async requestPetty(r) {
     const d = await load();
-    if (r.kind !== 'loan' && d.expenses.some((x) => x.source === 'petty' && x.status === 'pending' && !x.settlementId && Date.now() - x.at > 7 * 864e5)) throw new Error('You have invoices to submit. Submit them first.');
+    if (r.kind === 'request' && d.expenses.some((x) => x.source === 'petty' && x.status === 'pending' && !x.settlementId && Date.now() - x.at > 7 * 864e5)) throw new Error('You have invoices to submit. Submit them first.');
     if (r.kind === 'request' && r.amount > 500) throw new Error('The most you can ask for at once is SAR 500');
     const x: PettyRequest = { id: nextId(d, 'PC'), at: Date.now(), status: 'pending', ...r };
     d.petty.unshift(x); await save(); return clone(x);
@@ -217,6 +219,7 @@ export const mockApi: Api = {
     const d = await load(); const r = d.petty.find((x) => x.status === 'pending'); if (!r) return;
     r.status = 'paid'; r.paidAmt = r.amount;
     if (r.kind === 'loan') { d.loan.bal += r.amount; d.loan.inst = Math.round(r.amount / (r.months ?? 6)); }
+    if (r.kind === 'advance') { d.adv.bal += r.amount; d.adv.inst = Math.round(r.amount / (r.months ?? 1)); }
     pushAlert(d, { kind: 'parts', title: 'Petty cash', body: `${r.id}: SAR ${r.amount} paid` });
     await save();
   },

@@ -86,7 +86,7 @@ export type Lang3 = 'en' | 'ar' | 'ur';
 
 export type PettyKind = 'request' | 'advance' | 'loan';
 export type PettyRequest = { id: string; at: number; kind: PettyKind; amount: number; reason: string; jobId?: string; months?: number; status: 'pending' | 'paid' | 'rejected'; paidAmt?: number; why?: string };
-export type PettyCash = { wallet: number; limit: number; max: number; loanBalance: number; loanInstalment: number; week: string; deadline: string; overdue: boolean; requests: PettyRequest[]; unsubmitted: Expense[]; submitted: number };
+export type PettyCash = { wallet: number; limit: number; max: number; loanBalance: number; loanInstalment: number; advanceBalance: number; advanceInstalment: number; week: string; deadline: string; overdue: boolean; requests: PettyRequest[]; unsubmitted: Expense[]; submitted: number };
 export type SupplierDraft = { name: string; nameAr: string; cr: string; vat: string; city: string; phone: string; fromQr?: boolean };
 
 export interface Api {
