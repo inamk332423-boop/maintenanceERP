@@ -81,3 +81,4 @@ Alerts reach the phone while the app is open, and as a system notification once 
 - **Languages:** English, Arabic and Urdu. Notes and remarks have To English / To Arabic / To Urdu buttons. The demo translator knows common words only; the server endpoint `POST /technician/translate` does the real work (docs/API.md).
 - **Expenses per job sheet:** fuel, food or other, with photos of the original invoices. After the office approves a claim it is posted to the expenses book.
 - **Bigger text** across the app.
+- **Petty cash:** your balance, requests for cash, advances and loans (with status), and the weekly invoices you send to the office. Expenses can be paid from petty cash or your own money. Demo tools in Profile let you try the office paying a request or approving the week's invoices.

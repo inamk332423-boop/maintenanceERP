@@ -142,6 +142,32 @@ AR['The customer must read and sign the printed report before you leave the site
 AR['The customer signed the printed report'] = 'وقّع العميل على التقرير المطبوع';
 AR['Print for signature'] = 'طباعة للتوقيع';
 
+AR['Petty cash'] = 'العهدة النقدية';
+AR['My petty cash'] = 'عهدتي النقدية';
+AR['Cash you hold, to spend on jobs'] = 'نقد بحوزتك للصرف على الأعمال';
+AR['Limit'] = 'الحد';
+AR['Overdue'] = 'متأخر';
+AR['Loan balance'] = 'رصيد القرض';
+AR['Instalment'] = 'القسط';
+AR['Petty cash request'] = 'طلب عهدة نقدية';
+AR['Advance cash'] = 'سلفة نقدية';
+AR['Loan'] = 'قرض';
+AR['Monthly instalments'] = 'الأقساط الشهرية';
+AR['Reason'] = 'السبب';
+AR['Ask for cash, an advance or a loan'] = 'اطلب نقداً أو سلفة أو قرضاً';
+AR['My requests'] = 'طلباتي';
+AR['Weekly invoices'] = 'الفواتير الأسبوعية';
+AR['Submit by'] = 'التسليم قبل';
+AR["Submit this week's invoices"] = 'تسليم فواتير هذا الأسبوع';
+AR['Waiting for the office'] = 'بانتظار المكتب';
+AR['Paid with'] = 'مدفوع بواسطة';
+AR['My own money, pay me back'] = 'من مالي الخاص، رُدّوه لي';
+AR['Paid'] = 'مدفوع';
+AR['Rejected'] = 'مرفوض';
+AR['Waiting for approval'] = 'بانتظار الاعتماد';
+AR['No invoices waiting. Add expenses with a photo of the original invoice.'] = 'لا توجد فواتير بالانتظار. أضف مصروفاً مع صورة الفاتورة الأصلية.';
+AR['Sent to the office'] = 'أُرسلت إلى المكتب';
+
 export function translate(lang: Lang, s: string): string {
   return lang === 'ar' ? AR[s] ?? s : lang === 'ur' ? UR[s] ?? s : s;
 }

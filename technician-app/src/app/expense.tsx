@@ -16,6 +16,7 @@ export default function Expense() {
   const { expenses, jobs, refresh, t } = useApp();
   const { jobId } = useLocalSearchParams<{ jobId?: string }>();
   const [job, setJob] = useState<string>(jobId ?? '');
+  const [source, setSource] = useState<'petty' | 'own'>('petty');
   const [cat, setCat] = useState(CATS[0]);
   const [amount, setAmount] = useState('');
   const [novat, setNovat] = useState(false);
@@ -30,7 +31,7 @@ export default function Expense() {
     if (!(a > 0)) { setErr('Enter the amount on the receipt'); return; }
     if (!photos.length) { setErr('Take a photo of the receipt'); return; }
     setBusy(true);
-    try { await api.submitExpense({ cat, amount: a, novat, note, photo: photos[0], attachments: photos, jobId: job || undefined }); await refresh(); notify('Claim sent to the office'); router.back(); } catch (e) { setErr((e as Error).message); } finally { setBusy(false); }
+    try { await api.submitExpense({ cat, amount: a, novat, note, photo: photos[0], attachments: photos, jobId: job || undefined, source }); await refresh(); notify('Claim sent to the office'); router.back(); } catch (e) { setErr((e as Error).message); } finally { setBusy(false); }
   };
   const tone = { pending: 'warn', approved: 'info', rejected: 'crit', paid: 'ok' } as const;
   const chip = (on: boolean) => ({ paddingHorizontal: 14, paddingVertical: 10, borderRadius: 99, backgroundColor: on ? C.brand : '#ECEFF1' });
@@ -44,6 +45,11 @@ export default function Expense() {
         <Row wrap>
           <Pressable onPress={() => setJob('')} style={chip(job === '')}><Text style={{ color: job === '' ? '#fff' : C.ink, fontWeight: '700' }}>{t('No job')}</Text></Pressable>
           {jobs.map((j) => <Pressable key={j.id} onPress={() => setJob(j.id)} style={chip(job === j.id)}><Text style={{ color: job === j.id ? '#fff' : C.ink, fontWeight: '700' }}>{j.id}</Text></Pressable>)}
+        </Row>
+        <Muted>{t('Paid with')}</Muted>
+        <Row wrap>
+          <Pressable onPress={() => setSource('petty')} style={chip(source === 'petty')}><Text style={{ color: source === 'petty' ? '#fff' : C.ink, fontWeight: '700' }}>{t('Petty cash')}</Text></Pressable>
+          <Pressable onPress={() => setSource('own')} style={chip(source === 'own')}><Text style={{ color: source === 'own' ? '#fff' : C.ink, fontWeight: '700' }}>{t('My own money, pay me back')}</Text></Pressable>
         </Row>
         <Muted>{t('Category')}</Muted>
         <Row wrap>{CATS.map((c) => <Pressable key={c} onPress={() => setCat(c)} style={chip(cat === c)}><Text style={{ color: cat === c ? '#fff' : C.ink, fontWeight: '700' }}>{t(c)}</Text></Pressable>)}</Row>

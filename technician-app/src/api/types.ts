@@ -81,8 +81,12 @@ export type DutySession = { in: Session2; out?: Session2 };
 export type Attendance = { sessions: DutySession[]; lastKm: number; lastOutKm: number | null; allowKm: number; history: { date: string; in?: string; out?: string; km?: number }[] };
 export type PunchResult = { attendance: Attendance; offDutyKm: number; misuseKm: number };
 
-export type Expense = { id: string; at: number; cat: string; amount: number; novat: boolean; note?: string; photo: string; attachments?: string[]; jobId?: string; status: 'pending' | 'approved' | 'rejected' | 'paid' };
+export type Expense = { id: string; at: number; cat: string; amount: number; novat: boolean; note?: string; photo: string; attachments?: string[]; jobId?: string; source?: 'petty' | 'own'; settlementId?: string; status: 'pending' | 'approved' | 'rejected' | 'paid' };
 export type Lang3 = 'en' | 'ar' | 'ur';
+
+export type PettyKind = 'request' | 'advance' | 'loan';
+export type PettyRequest = { id: string; at: number; kind: PettyKind; amount: number; reason: string; jobId?: string; months?: number; status: 'pending' | 'paid' | 'rejected'; paidAmt?: number; why?: string };
+export type PettyCash = { wallet: number; limit: number; max: number; loanBalance: number; loanInstalment: number; week: string; deadline: string; overdue: boolean; requests: PettyRequest[]; unsubmitted: Expense[]; submitted: number };
 export type SupplierDraft = { name: string; nameAr: string; cr: string; vat: string; city: string; phone: string; fromQr?: boolean };
 
 export interface Api {
@@ -99,6 +103,13 @@ export interface Api {
   vanStock(): Promise<VanItem[]>;
   /** the full spare part list, with what is in this van and in the main warehouse */
   catalog(): Promise<CatalogItem[]>;
+  pettyCash(): Promise<PettyCash>;
+  requestPetty(r: { kind: PettyKind; amount: number; reason: string; jobId?: string; months?: number }): Promise<PettyRequest>;
+  /** sends this week's petty cash invoices to the office for review */
+  submitWeek(): Promise<void>;
+  /** demo only: the office pays the first waiting petty cash request, or approves the submitted invoices */
+  simulatePettyPay?(): Promise<void>;
+  simulatePettyApprove?(): Promise<void>;
   /** converts text written in one language into another (for example Urdu into English and Arabic) */
   translate(text: string, to: Lang3): Promise<string>;
   stockRequests(): Promise<StockRequest[]>;

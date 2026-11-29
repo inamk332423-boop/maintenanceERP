@@ -45,3 +45,6 @@ Alert kinds: `assigned`, `changed`, `removed`, `parts`. `pri` is `urgent` or `hi
 - `POST /technician/translate` with `{ text, to: 'en' | 'ar' | 'ur' }` returns `{ text }`, the translated text.
 - Job `work` now also carries `custRemarks`, `rating` (`happy`, `satisfied`, `unsatisfied`) and, for Visit jobs, `visit` (`machine`, `faultType`, `fault`, `recommendation`, `partsNeeded`, `estHours`, `photos`).
 - The session and jobs carry `badge`, `mobile`, `custContact` and `custMobile`. Expenses carry `jobId` and `attachments` (original invoice photos).
+- `GET /technician/petty-cash` returns the balance, limits, loan balance and instalment, the week and its deadline, whether anything is overdue, the requests, and the invoices not yet submitted.
+- `POST /technician/petty-cash/requests` with `{ kind: 'request' | 'advance' | 'loan', amount, reason, jobId?, months? }`.
+- `POST /technician/petty-cash/weekly-invoices` sends this week's petty cash expenses to the office. Expenses now carry `source` (`petty` or `own`) and `settlementId`.

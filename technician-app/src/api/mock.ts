@@ -1,7 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { demoTranslate } from './translate-demo';
 import type {
-  Api, AlertItem, Attendance, CatalogItem, Expense, Job, JobWork, PunchResult, Session, StockRequest, SupplierDraft, VanItem,
+  Api, AlertItem, Attendance, CatalogItem, Expense, Job, PettyCash, PettyRequest, JobWork, PunchResult, Session, StockRequest, SupplierDraft, VanItem,
 } from './types';
 
 /**
@@ -15,10 +15,12 @@ type Db = {
   alerts: AlertItem[];
   att: Attendance;
   expenses: Expense[];
+  petty: PettyRequest[];
+  loan: { bal: number; inst: number };
   n: number;
 };
 
-const KEY = 'sp-mock-db-v2';
+const KEY = 'sp-mock-db-v3';
 const USERS: Record<string, { pw: string; s: Omit<Session, 'token'> }> = {
   ahmed: { pw: 'Tech@123', s: { techId: 't1', badge: 'TB-1041', mobile: '+966 50 111 2041', name: 'Ahmed Al-Harbi', nameAr: 'أحمد الحربي', vehicle: { plate: 'JED 4821', name: 'Toyota Hilux' } } },
   faisal: { pw: 'Tech@123', s: { techId: 't2', badge: 'TB-1042', mobile: '+966 50 111 2042', name: 'Faisal Qureshi', nameAr: 'فيصل قريشي', vehicle: { plate: 'RYD 7305', name: 'Nissan Urvan' } } },
@@ -87,6 +89,8 @@ function seed(techId: string): Db {
       { date: '2026-11-26', in: '08:02', out: '17:05', km: 74 }, { date: '2026-11-25', in: '08:11', out: '17:00', km: 61 }, { date: '2026-11-24', in: '07:58', out: '17:10', km: 82 },
     ] },
     expenses: [],
+    petty: [{ id: 'PC-0001', at: Date.now() - 2 * 864e5, kind: 'request', amount: 500, reason: 'Fuel and materials', status: 'paid', paidAmt: 500 }],
+    loan: { bal: techId === 't4' ? 3000 : 0, inst: techId === 't4' ? 500 : 0 },
     n: 100,
   };
 }
@@ -184,6 +188,42 @@ export const mockApi: Api = {
   async submitExpense(e) {
     const d = await load(); const x: Expense = { ...e, attachments: e.attachments ?? [e.photo], id: nextId(d, 'EX'), at: Date.now(), status: 'pending' };
     d.expenses.unshift(x); await save(); return clone(x);
+  },
+  async pettyCash() {
+    const d = await load();
+    const spent = d.expenses.filter((x) => x.source === 'petty' && x.status === 'approved').reduce((s, x) => s + x.amount, 0);
+    const given = d.petty.filter((r) => r.status === 'paid' && r.kind !== 'loan').reduce((s, r) => s + (r.paidAmt ?? 0), 0);
+    const dt = new Date(); dt.setDate(dt.getDate() + ((4 - dt.getDay() + 7) % 7));
+    const unsub = d.expenses.filter((x) => x.source === 'petty' && x.status === 'pending' && !x.settlementId);
+    return {
+      wallet: Math.round((given - spent) * 100) / 100, limit: 1000, max: 500, loanBalance: d.loan.bal, loanInstalment: d.loan.inst,
+      week: 'W' + Math.ceil(((Date.now() - new Date(dt.getFullYear(), 0, 1).getTime()) / 864e5 + 1) / 7), deadline: dt.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'short' }),
+      overdue: unsub.some((x) => Date.now() - x.at > 7 * 864e5), requests: clone(d.petty), unsubmitted: clone(unsub), submitted: d.expenses.filter((x) => x.source === 'petty' && x.settlementId && x.status === 'pending').length,
+    } as PettyCash;
+  },
+  async requestPetty(r) {
+    const d = await load();
+    if (r.kind !== 'loan' && d.expenses.some((x) => x.source === 'petty' && x.status === 'pending' && !x.settlementId && Date.now() - x.at > 7 * 864e5)) throw new Error('You have invoices to submit. Submit them first.');
+    if (r.kind === 'request' && r.amount > 500) throw new Error('The most you can ask for at once is SAR 500');
+    const x: PettyRequest = { id: nextId(d, 'PC'), at: Date.now(), status: 'pending', ...r };
+    d.petty.unshift(x); await save(); return clone(x);
+  },
+  async submitWeek() {
+    const d = await load(); const id = nextId(d, 'PS');
+    d.expenses.forEach((x) => { if (x.source === 'petty' && x.status === 'pending' && !x.settlementId) x.settlementId = id; });
+    await save();
+  },
+  async simulatePettyPay() {
+    const d = await load(); const r = d.petty.find((x) => x.status === 'pending'); if (!r) return;
+    r.status = 'paid'; r.paidAmt = r.amount;
+    if (r.kind === 'loan') { d.loan.bal += r.amount; d.loan.inst = Math.round(r.amount / (r.months ?? 6)); }
+    pushAlert(d, { kind: 'parts', title: 'Petty cash', body: `${r.id}: SAR ${r.amount} paid` });
+    await save();
+  },
+  async simulatePettyApprove() {
+    const d = await load();
+    d.expenses.forEach((x) => { if (x.source === 'petty' && x.settlementId && x.status === 'pending') x.status = 'approved'; });
+    await save();
   },
   async submitSupplier() { await wait(); return { id: 'V-NEW' }; },
   async registerPush() {},

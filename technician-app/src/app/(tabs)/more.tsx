@@ -39,6 +39,8 @@ export default function Profile() {
       <Card style={{ paddingVertical: 4 }}>
         <Item icon="time" label={t('Attendance')} onPress={() => router.push('/attendance')} />
         <View style={{ height: 1, backgroundColor: C.line }} />
+        <Item icon="wallet" label={t('Petty cash')} onPress={() => router.push('/petty')} tone="#17704A" />
+        <View style={{ height: 1, backgroundColor: C.line }} />
         <Item icon="list" label={t('Spare part list')} onPress={() => router.push('/spare-parts')} />
         <View style={{ height: 1, backgroundColor: C.line }} />
         <Item icon="document-text" label={t('Reports')} onPress={() => router.push('/reports')} tone="#245BC4" />
@@ -56,6 +58,8 @@ export default function Profile() {
             <Muted>Try what the technician sees when the office acts.</Muted>
             <Btn icon="notifications" title="Office assigns me a new job" onPress={() => demo(api.simulateAssign)} />
             <Btn icon="cube" title="Office issues my parts request" onPress={() => demo(api.simulateIssue)} />
+            <Btn icon="wallet" title="Office pays my petty cash request" onPress={() => demo(api.simulatePettyPay)} />
+            <Btn icon="checkmark-done" title="Office approves my weekly invoices" onPress={() => demo(api.simulatePettyApprove)} />
           </Card>
         </>
       ) : null}
