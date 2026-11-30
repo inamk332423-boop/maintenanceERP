@@ -243,6 +243,20 @@ textarea{min-height:76px;resize:vertical}
 .um-panel .nseg{background:var(--surface-2)}.um-panel .nseg button{color:var(--ink)}.um-panel .nseg button[aria-selected=true]{background:var(--brand);color:#fff}
 .um-panel .fsz button{color:var(--ink);border-color:var(--line)}.um-panel .fsz button:hover:not(:disabled){background:var(--surface-2)}.um-v{font:600 13px var(--font-body);color:var(--muted);padding:0 6px;align-self:center}
 @media (max-width:1100px){.umn{display:none}.umbtn{padding:0 8px 0 4px}}
+.office.hasside{display:grid;grid-template-columns:250px minmax(0,1fr);gap:22px;margin-top:0;align-items:start}.office.hasside .main{padding-top:16px;padding-inline-end:16px}
+.sidenav{position:sticky;top:46px;align-self:start;background:var(--surface);border-inline-end:1px solid var(--line);min-height:calc(100vh - 46px);max-height:calc(100vh - 46px);overflow:auto;padding:12px 8px 24px}
+.sn-head{font:700 19px var(--font-display);color:var(--ink);padding:6px 12px 8px;border-bottom:1px solid var(--line);margin-bottom:4px}
+.sidenav .ddh{padding:14px 12px 4px;font:700 12px var(--font-body);letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+.sidenav .ddi{padding:9px 12px;border-radius:10px;font:500 16px var(--font-body);min-height:40px}[dir=rtl] .sidenav .ddi{padding:9px 12px}
+.sidenav .ddi:hover{background:var(--surface-2)}.sidenav .ddi[aria-current=page]{background:var(--brand-soft);color:var(--brand);font-weight:700}
+.top .phsearch{width:min(36vw,400px);flex:none}.top .phsearch>svg{top:9px;width:18px;height:18px;color:rgba(255,255,255,.75)}
+.top .phsearch input{height:36px;border-radius:10px;background:rgba(255,255,255,.12);color:#fff;border-color:rgba(255,255,255,.35);font-size:14px}.top .phsearch input::placeholder{color:rgba(255,255,255,.7)}
+.top .phsearch input:focus{background:#fff;color:#13242C;border-color:#fff}.top .phsearch input:focus::placeholder{color:#6b7a84}
+.top .gsdrop{inset-inline-start:auto;inset-inline-end:0;width:min(560px,92vw)}
+.top .topright{gap:10px}
+.top .navmenus>.nm:first-child{display:flex!important}.top .brandrow b{display:inline!important}.top .brandrow .sample{display:none}
+.sidenav .ddi{padding:6px 12px!important;min-height:34px!important;font-size:15px!important}.sidenav .ddh{padding:10px 12px 2px!important}.sn-head{font-size:18px!important;padding:4px 12px 8px!important}
+@media (max-width:900px){.office.hasside{display:block}.office.hasside .main{padding-inline-end:0}.sidenav{position:static;min-height:0;max-height:none;display:flex;flex-wrap:wrap;gap:6px;border-inline-end:0;border-bottom:1px solid var(--line);padding:8px;margin-bottom:10px}.sn-head{width:100%;border:0}.sidenav .ddh{display:none}.sidenav .ddi{width:auto;border:1px solid var(--line)}.top .phsearch{width:min(46vw,260px)}.top .gsdrop{position:fixed;top:50px;inset-inline:8px;width:auto}}
 .gs-empty{padding:28px 16px;text-align:center;color:var(--muted)}
 .ph-head{padding:12px 14px;display:flex;align-items:center;gap:10px;background:var(--surface);border-bottom:1px solid var(--line)}
 .ph-head select{min-height:34px;padding:2px 8px;font-weight:600}
@@ -537,6 +551,7 @@ if(!AR['Warehouse'])AR['Warehouse']='المستودع';if(!AR['Purchasing'])AR['
 if(!AR['Search everything: modules, customers, parts, SKU, invoices, jobs...'])AR['Search everything: modules, customers, parts, SKU, invoices, jobs...']='ابحث في كل شيء: الوحدات والعملاء والقطع والأصناف والفواتير والأعمال...';
 if(!AR['That time has passed. The earliest start is'])AR['That time has passed. The earliest start is']='هذا الوقت مضى. أبكر وقت للبدء هو';if(!AR['The earliest start is'])AR['The earliest start is']='أبكر وقت للبدء هو';if(!AR['No time left today.'])AR['No time left today.']='لا يوجد وقت متبقٍ اليوم.';
 if(!AR['Admin console'])AR['Admin console']='لوحة المدير';if(!AR['User console'])AR['User console']='لوحة المستخدم';if(!AR['Change password'])AR['Change password']='تغيير كلمة المرور';if(!AR['Sign out'])AR['Sign out']='تسجيل الخروج';if(!AR['View'])AR['View']='العرض';if(!AR['Text size'])AR['Text size']='حجم الخط';if(!AR['Language'])AR['Language']='اللغة';
+if(!AR['Search everything...'])AR['Search everything...']='ابحث في كل شيء...';
 var tr=function(s){return (state.lang==='ar'&&AR[s])||s};
 
 /* ---------- icons ---------- */
@@ -1402,15 +1417,13 @@ function ddItems(items){var out='',last=null;items.forEach(function(x){if(x[3]&&
  out+='<button class="ddi" role="menuitem" data-act="nav" data-p="'+x[0]+'"'+(x[4]?' data-tab="'+x[4]+'"':'')+(cur?' aria-current="page"':'')+'><span>'+tr(x[1])+'</span>'+badge(x[0])+'</button>'});return out}
 function pageGroup(){var pg=state.page==='newjob'?'orders':state.page;for(var i=0;i<NAV.length;i++)if(NAV[i][1].some(function(x){return x[0]===pg}))return NAV[i][0];return ''}
 function topbar(){var off=state.view==='office';var pg=state.page==='newjob'?'orders':state.page;
- var menus='';if(off){menus='<nav class="navmenus" aria-label="'+tr('Main')+'">'+navFor().map(function(g){var multi=g[1].length>1||g[0]==='Settings';var cur=g[1].some(function(x){return x[0]===pg});var bd=g[1].map(function(x){return badge(x[0])}).join('');var nb=g[1].reduce(function(n,x){return n+badgeN(x[0])},0);var bdg=nb?'<span class="nb">'+nb+'</span>':'';
-  if(!multi){var x=g[1][0];return '<button class="nm" data-act="nav" data-p="'+x[0]+'"'+(cur?' aria-current="page"':'')+'>'+tr(x[1])+bdg+'</button>'}
-  var open=state.menu===g[0];var home=g[2]&&canPage(g[2])?g[2]:null;
-  return '<div class="ddw"><button class="nm" data-act="menu" data-g="'+g[0]+'" aria-haspopup="true" aria-expanded="'+open+'"'+(cur&&!open?' aria-current="page"':'')+'>'+tr(g[0])+bdg+ic('chevd')+'</button>'+(open?'<div class="ddm" role="menu">'+ddItems(g[1])+'</div>':'')+'</div>'}).join('')+'</nav>'}
+ var menus='';if(off){menus='<nav class="navmenus" aria-label="'+tr('Main')+'"><button class="nm" data-act="nav" data-p="dashboard"'+(state.page==='dashboard'?' aria-current="page"':'')+'>'+tr('Dashboard')+'</button></nav>'}
  return '<header class="top"><button class="appgrid" data-act="nav" data-p="dashboard" aria-label="'+tr('Dashboard')+'">'+ic('grid')+'</button><div class="brandrow"><span class="logo">'+ic('wrench')+'</span><b>ServicePro</b><span class="sample">'+tr('Prototype, sample data')+'</span></div>'+menus+
- '<div class="topright">'+(state.user?userMenu():userChip()+'<div class="nseg" role="tablist"'+(state.user&&state.user.role==='admin'?'':' hidden')+' aria-label="'+tr('View')+'">'+['office','technician'].map(function(v){return '<button role="tab" aria-selected="'+(state.view===v)+'" data-act="view" data-v="'+v+'">'+tr(VN[v])+'</button>'}).join('')+'</div><span class="fsz" role="group" aria-label="'+tr('Text size')+'"><button data-act="fsDown" aria-label="'+tr('Smaller text')+'"'+(FS.i<=0?' disabled':'')+'>A−</button><button data-act="fsUp" aria-label="'+tr('Bigger text')+'"'+(FS.i>=FS.lv.length-1?' disabled':'')+'>A+</button></span><button class="nlang" data-act="lang">'+(state.lang==='en'?'عربي':'English')+'</button>')+'</div></header>'}
-function withSearch(h){return h.indexOf('id="gs-in"')<0&&state.user&&state.view==='office'?'<div class="phstandalone">'+searchBox()+'</div>'+h:h}
-function searchBox(){return '<div class="phsearch" role="search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg><input id="gs-in" data-inp="gsb" type="search" autocomplete="off" spellcheck="false" placeholder="'+tr('Search everything: modules, customers, parts, SKU, invoices, jobs...')+'" aria-label="'+tr('Search')+'"><div id="gsdrop" class="gsdrop" hidden></div></div>'}
-function pagehead(title,sub,right){var g=pageGroup();return '<div class="pagehead"><div class="phl"><div class="crumbs">'+(g?'<span class="cg">'+tr(g)+'</span><span aria-hidden="true">/</span>':'')+'<h1>'+title+'</h1></div>'+(sub?'<p class="muted">'+sub+'</p>':'')+'</div><div class="phr">'+(state.user&&state.view==='office'?searchBox():'')+(right?'<div class="row wrap phbtn">'+right+'</div>':'')+'</div></div>'}
+ '<div class="topright">'+(state.user?(state.view==='office'?searchBox():'')+userMenu():userChip()+'<div class="nseg" role="tablist"'+(state.user&&state.user.role==='admin'?'':' hidden')+' aria-label="'+tr('View')+'">'+['office','technician'].map(function(v){return '<button role="tab" aria-selected="'+(state.view===v)+'" data-act="view" data-v="'+v+'">'+tr(VN[v])+'</button>'}).join('')+'</div><span class="fsz" role="group" aria-label="'+tr('Text size')+'"><button data-act="fsDown" aria-label="'+tr('Smaller text')+'"'+(FS.i<=0?' disabled':'')+'>A−</button><button data-act="fsUp" aria-label="'+tr('Bigger text')+'"'+(FS.i>=FS.lv.length-1?' disabled':'')+'>A+</button></span><button class="nlang" data-act="lang">'+(state.lang==='en'?'عربي':'English')+'</button>')+'</div></header>'}
+function withSearch(h){return h}
+function sideNav(){if(state.page==='dashboard'||state.view!=='office')return '';var g=pageGroup();if(!g)return '';var grp=navFor().find(function(x){return x[0]===g});if(!grp)return '';return '<aside class="sidenav" aria-label="'+esc(tr(g))+'"><div class="sn-head">'+esc(tr(g))+'</div>'+ddItems(grp[1])+'</aside>'}
+function searchBox(){return '<div class="phsearch topsearch" role="search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg><input id="gs-in" data-inp="gsb" type="search" autocomplete="off" spellcheck="false" placeholder="'+tr('Search everything...')+'" aria-label="'+tr('Search')+'"><div id="gsdrop" class="gsdrop" hidden></div></div>'}
+function pagehead(title,sub,right){var g=pageGroup();return '<div class="pagehead"><div class="phl"><div class="crumbs">'+(g?'<span class="cg">'+tr(g)+'</span><span aria-hidden="true">/</span>':'')+'<h1>'+title+'</h1></div>'+(sub?'<p class="muted">'+sub+'</p>':'')+'</div><div class="phr">'+(right?'<div class="row wrap phbtn">'+right+'</div>':'')+'</div></div>'}
 /* ---------- text size (A- / A+) ---------- */
 var FS={lv:[1,1.12,1.26,1.4],names:['Normal','Large','Extra large','Huge'],i:1};
 try{var _fs=parseInt(localStorage.getItem('sp-fs'),10);if(_fs>=0&&_fs<FS.lv.length)FS.i=_fs}catch(e){}
@@ -1427,7 +1440,7 @@ function partTotal(p){return p.main+Object.keys(p.van).reduce(function(s,k){retu
 
 function office(){
  var pages={customers:pgCustomers,visits:pgVisits,newjob:pgWizard,dashboard:pgDash,dispatch:pgDispatch,live:pgLive,perf:pgPerf,orders:pgOrders,assets:pgAssets,contracts:pgContracts,inventory:pgInventory,stockreq:pgStockReq,approvals:pgApprovals,invoices:pgInvoices,reports:pgReports,company:pgCompany,users:pgUsers,accounts:pgAccounts,accsum:pgAccSummary,banks:pgBanks,expiries:pgExpiries,activity:pgActivity,purchaseorders:pgPurchaseOrders,allpurch:pgAllPurchases,suppliers:pgSuppliers,products:pgProducts,livemap:pgLiveMap,attendance:pgAttendance,payroll:pgPayroll,expenses:pgExpenses,creditnotes:pgCreditNotes,debitnotes:pgDebitNotes,returns:pgReturns,suppnotes:pgSuppNotes,quotes:pgQuotes,petty:pgPetty,sales:pgSales,salesorders:pgSalesOrders,receipts:pgReceipts,receivables:pgReceivables};
- return '<div class="office"><main class="main">'+withSearch(pages[state.page]())+'</main></div>'+(state.drawer?drawer():'')+(state.tdrawer?tdrawer():'')+(state.mapBig?mapBigHtml():'')+(state.odoView?odoViewHtml():'')+(state.exSrc?exViewHtml():'')}
+ var sn=sideNav();return '<div class="office'+(sn?' hasside':'')+'">'+sn+'<main class="main">'+withSearch(pages[state.page]())+'</main></div>'+(state.drawer?drawer():'')+(state.tdrawer?tdrawer():'')+(state.mapBig?mapBigHtml():'')+(state.odoView?odoViewHtml():'')+(state.exSrc?exViewHtml():'')}
 
 function pgDash(){
  var open=tickets.filter(function(x){return ST.indexOf(x.status)<4});
@@ -1462,7 +1475,7 @@ function pgDash(){
  var apps=navFor().filter(function(g){return g[0]!=='Home'}).map(function(g){var t=G[g[0]]||['grid','#0B5E92','#3C9BDD'],go=g[2]&&canPage(g[2])?g[2]:g[1][0][0],nb=g[1].reduce(function(n,x){return n+badgeN(x[0])},0);
   return '<button class="apptile" data-act="nav" data-p="'+go+'"><span class="ai" style="--c1:'+t[1]+';--c2:'+t[2]+'">'+ic(t[0])+'</span><span>'+tr(g[0])+'</span>'+(nb?'<span class="nb">'+nb+'</span>':'')+'</button>'}).join('');
  var hr=new Date().getHours(),gr=hr<12?'Good morning':hr<18?'Good afternoon':'Good evening',who=state.user?state.user.name:'';
- var home='<div class="homehero"><div class="hh"><div><div class="hgreet">'+tr(gr)+'</div><div class="hname">'+esc(who)+'</div></div><div class="hdate">'+new Date().toLocaleDateString(state.lang==='ar'?'ar-SA':'en-GB',{weekday:'long',day:'numeric',month:'long',year:'numeric'})+'</div></div>'+searchBox()+'<div class="apps">'+apps+'</div></div>';
+ var home='<div class="homehero"><div class="hh"><div><div class="hgreet">'+tr(gr)+'</div><div class="hname">'+esc(who)+'</div></div><div class="hdate">'+new Date().toLocaleDateString(state.lang==='ar'?'ar-SA':'en-GB',{weekday:'long',day:'numeric',month:'long',year:'numeric'})+'</div></div><div class="apps">'+apps+'</div></div>';
  return '<h1 class="vh">'+tr('Dashboard')+'</h1>'+home+kh+th+ah+tour}
 /* ---------- live technician tracking (simulated GPS) ---------- */
 var tracks={},JOURNEY=40,STALE=8000,STOPWARN=15000,IDLEWARN=30*MIN;

@@ -133,6 +133,8 @@ Every customer and every supplier has a unique code that the system assigns (cus
 
 **New customer from a quotation or sales order.** Both forms have a "New customer: attach CR, VAT and address" button. It opens the new-customer form with Auto-fill from documents (attach the CR, VAT certificate and National Address and the fields fill themselves), then Save customer returns you to the quotation or order with the new customer selected and everything you typed kept. The customer's VAT number and national address now print on quotations and sales orders.
 
+**Dashboard and side menu layout.** The top bar is now just the 4-dot button, ServicePro, a Dashboard button, the search bar and the Admin console menu. Every module is an icon on the Dashboard. Open a module and all of its sub headings are listed on the left, always visible, with the current page highlighted: no dropdown and no scrolling (on a phone they become a row of buttons above the page).
+
 **Admin console menu.** The crowded right side of the top bar is now one button with your initials and name. It opens the Admin console (User console for other roles): switch between Office and Technician app, text size, language, change password and sign out. It closes when you pick an option or click outside it.
 
 **Real-time job assignment.** The assignment board only offers times from now plus 15 minutes (rounded to 5 minutes), so a technician can start and the office can follow up in real time. Past time slots are hatched and cannot be used, the current-time line moves, quick assign and the new-job wizard pick the first free time after that, and a job can start at a time like 10:05. Each technician is one short row: initials and the full name, in a wider column.
