@@ -65,7 +65,7 @@ export function DrawerProvider({ children }: { children: React.ReactNode }) {
             <Pressable style={{ flex: 1 }} onPress={close} accessibilityLabel={t('Close')} />
           </Animated.View>
           <Animated.View style={{ position: 'absolute', top: 0, bottom: 0, start: 0, width: w, backgroundColor: '#fff', transform: [{ translateX: x.interpolate({ inputRange: [0, 1], outputRange: [dir * w, 0] }) }], shadowColor: '#000', shadowOpacity: 0.25, shadowRadius: 16, elevation: 16 }}>
-            <LinearGradient colors={[C.brand, '#0B3F5E']} style={{ paddingTop: insets.top + 24, paddingBottom: 20, paddingHorizontal: 20, gap: 10 }}>
+            <LinearGradient colors={[C.brand, '#0A4A4F']} style={{ paddingTop: insets.top + 24, paddingBottom: 20, paddingHorizontal: 20, gap: 10 }}>
               <View style={{ width: 60, height: 60, borderRadius: 30, backgroundColor: 'rgba(255,255,255,0.2)', alignItems: 'center', justifyContent: 'center' }}>
                 <Text style={{ color: '#fff', fontWeight: '900', fontSize: 25 }}>{initials(session?.name ?? '')}</Text>
               </View>
