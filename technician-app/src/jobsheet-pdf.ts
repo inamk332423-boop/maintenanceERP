@@ -23,7 +23,7 @@ export function jobSheetHtml(job: Job, s: Session, names: Record<string, string>
     body += `<h3>${esc(bi('Machine check'))}</h3><table class="l"><tr><th>${esc(bi('Machine parts'))}</th><th>${esc(bi('Status'))}</th></tr>${job.machineParts.map((m) => `<tr><td>${esc(m.name)}</td><td class="c-${v?.machine[m.no] ?? ''}">${esc(v?.machine[m.no] ? bi(cond[v.machine[m.no]]) : '-')}</td></tr>`).join('')}</table>`;
     body += `<h3>${esc(bi('Fault found'))}</h3><p><b>${esc(v?.faultType ?? '-')}</b></p><p>${esc(v?.fault ?? '-')}</p>`;
     body += `<h3>${esc(bi('Recommended action'))}</h3><p>${esc(v?.recommendation ?? '-')}</p>`;
-    body += `<h3>${esc(bi('Parts needed'))}</h3><p>${v?.partsNeeded.length ? v.partsNeeded.map((p) => `${esc(names[p.sku] ?? p.sku)} × ${p.q}`).join('<br>') : '-'}</p><p>${esc(bi('Estimated hours'))}: <b>${esc(v?.estHours ?? '-')}</b></p>`;
+    body += `<h3>${esc(bi('Machine needs'))}</h3><p><b>${esc(v?.verdict ? bi(v.verdict === 'repair' ? 'Needs repair' : 'Needs replacement') : '-')}</b></p><h3>${esc(bi('Parts needed'))}</h3><p>${v?.partsNeeded.length ? v.partsNeeded.map((p) => `${esc(p.name ?? names[p.sku] ?? p.sku)} × ${p.q}${p.action ? ' — ' + esc(bi(p.action === 'repair' ? 'Repair' : 'Replace')) : ''}`).join('<br>') : '-'}</p><p>${esc(bi('Estimated hours'))}: <b>${esc(v?.estHours ?? '-')}</b></p>`;
   } else {
     body += `<h3>${esc(bi('Checklist'))}</h3><table class="l">${job.checklist.map((c, i) => `<tr><td>${w.chk[i] ? '&#10003;' : '&#9744;'} ${esc(c)}</td></tr>`).join('')}</table>`;
     const reps = job.machineParts.filter((m) => w.mp[m.no]);

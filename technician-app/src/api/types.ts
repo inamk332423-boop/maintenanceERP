@@ -13,7 +13,9 @@ export type VisitReport = {
   faultType?: string;
   fault?: string;
   recommendation?: string;
-  partsNeeded: { sku: string; q: number }[];
+  /** what the technician decided for the machine: it needs a repair or a replacement */
+  verdict?: 'repair' | 'replace';
+  partsNeeded: { sku: string; q: number; name?: string; no?: string; action?: 'repair' | 'replace' }[];
   estHours?: string;
   photos: string[];
 };

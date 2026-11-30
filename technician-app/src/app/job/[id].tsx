@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Image, Linking, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import * as Location from 'expo-location';
@@ -77,14 +77,21 @@ export default function JobScreen() {
   const [fault, setFault] = useState(job?.work.visit?.fault ?? '');
   const [reco, setReco] = useState(job?.work.visit?.recommendation ?? '');
   const [vpick, setVpick] = useState(false);
+  const [vmore, setVmore] = useState(false);
+  const [vrS, setVrS] = useState<VisitReport>(job?.work.visit ?? { machine: {}, partsNeeded: [], photos: [] });
+  const vrRef = useRef(vrS);
   useEffect(() => { void api.catalog().then(setCat).catch(() => {}); }, []);
 
   if (!job) return <View style={{ flex: 1, backgroundColor: C.bg }}><TopBar title={t('Jobs')} onBack={() => router.back()} /><Empty icon="alert-circle" title="Job not found" /></View>;
   const w = job.work;
   const visit = isVisit(job);
-  const vr: VisitReport = w.visit ?? { machine: {}, partsNeeded: [], photos: [] };
+  const vr = vrS;
   const names = Object.fromEntries([...cat.map((c) => [c.sku, c.name]), ...van.map((v) => [v.sku, v.name])]);
-  const saveVisit = (p: Partial<VisitReport>) => save({ visit: { ...vr, ...p } });
+  // the visit report is kept here first, so quick taps on + and - never use an old copy
+  const saveVisit = (p: Partial<VisitReport>) => { const next = { ...vrRef.current, ...p }; vrRef.current = next; setVrS(next); return save({ visit: next }); };
+  const setQty = (sku: string, d: number) => { void saveVisit({ partsNeeded: vrRef.current.partsNeeded.map((x) => (x.sku === sku ? { ...x, q: Math.max(1, x.q + d) } : x)) }); };
+  const setAction = (sku: string, a: 'repair' | 'replace') => { void saveVisit({ partsNeeded: vrRef.current.partsNeeded.map((x) => (x.sku === sku ? { ...x, action: x.action === a ? undefined : a } : x)) }); };
+  const removePart = (sku: string) => { void saveVisit({ partsNeeded: vrRef.current.partsNeeded.filter((x) => x.sku !== sku) }); };
   const locked = w.step < 2 || !!w.done;
   const run = async (key: string, fn: () => Promise<unknown>) => {
     setBusy(key);
@@ -149,7 +156,8 @@ export default function JobScreen() {
       if (!vr.faultType) m.push(t('Fault type'));
       if (!fault.trim()) m.push(t('What is wrong'));
       if (!reco.trim()) m.push(t('Recommended action'));
-      if (!w.before) m.push(t('Before photo'));
+      if (!w.before) m.push(t('Site photo'));
+      if (!vr.verdict) m.push(t('Machine needs: repair or replace'));
     } else {
       if (!w.before) m.push(t('Before photo'));
       if (!w.after) m.push(t('After photo'));
@@ -177,7 +185,7 @@ export default function JobScreen() {
     const uri = w[kind];
     return (
       <Pressable disabled={locked} onPress={() => setCam(kind)} style={{ flex: 1, height: 130, borderRadius: 14, borderWidth: 2, borderStyle: uri ? 'solid' : 'dashed', borderColor: uri ? C.ok : C.line, overflow: 'hidden', alignItems: 'center', justifyContent: 'center', backgroundColor: '#F7FAFB' }}>
-        {uri && uri !== 'seed' ? <Image source={{ uri }} style={{ width: '100%', height: '100%' }} /> : uri ? <Icon name="checkmark-circle" size={36} color={C.ok} /> : <><Icon name="camera" size={30} color={C.brand} /><Text style={{ color: C.brand, fontWeight: '800', marginTop: 4 }}>{t(kind === 'before' ? 'Before photo' : 'After photo')}</Text></>}
+        {uri && uri !== 'seed' ? <Image source={{ uri }} style={{ width: '100%', height: '100%' }} /> : uri ? <Icon name="checkmark-circle" size={36} color={C.ok} /> : <><Icon name="camera" size={30} color={C.brand} /><Text style={{ color: C.brand, fontWeight: '800', marginTop: 4 }}>{t(kind === 'before' ? (visit ? 'Site photo' : 'Before photo') : 'After photo')}</Text></>}
         {uri ? <View style={{ position: 'absolute', bottom: 6, right: 6, backgroundColor: 'rgba(0,0,0,0.55)', borderRadius: 12, paddingHorizontal: 8, paddingVertical: 3 }}><Text style={{ color: '#fff', fontSize: 13, fontWeight: '700' }}>{t('Retake')}</Text></View> : null}
       </Pressable>
     );
@@ -261,25 +269,66 @@ export default function JobScreen() {
               </Row>
               <TranslateBox label={t('What is wrong')} value={fault} onChange={setFault} onEnd={(v) => { void saveVisit({ fault: v }); }} editable={!locked} />
             </Block>
-            <Block icon="clipboard" title={t('Recommended action')} locked={locked}>
+            <Block icon="clipboard" title={t('Recommended action')} badge={vr.verdict ? t(vr.verdict === 'repair' ? 'Needs repair' : 'Needs replacement') : undefined} tone={vr.verdict === 'replace' ? 'warn' : 'ok'} locked={locked}>
+              <Muted>{t('What does the machine need?')}</Muted>
+              <Row gap={10}>
+                <View style={{ flex: 1 }}><Btn big icon="build" title={t('Needs repair')} kind={vr.verdict === 'repair' ? 'primary' : 'default'} disabled={locked} onPress={() => { void saveVisit({ verdict: 'repair' }); }} /></View>
+                <View style={{ flex: 1 }}><Btn big icon="swap-horizontal" title={t('Needs replacement')} kind={vr.verdict === 'replace' ? 'danger' : 'default'} disabled={locked} onPress={() => { void saveVisit({ verdict: 'replace' }); }} /></View>
+              </Row>
               <TranslateBox value={reco} onChange={setReco} onEnd={(v) => { void saveVisit({ recommendation: v }); }} editable={!locked} />
-              <Muted>{t('Parts needed')}</Muted>
+              <Muted>{t('Parts needed')} {'·'} {job.brand}</Muted>
               {vr.partsNeeded.map((p) => (
-                <Row key={p.sku} between>
-                  <Text style={{ flex: 1, color: C.ink, fontSize: 18, fontWeight: '600' }}>{names[p.sku] ?? p.sku}</Text>
-                  <Row gap={6}>
-                    <Pressable disabled={locked} onPress={() => { void saveVisit({ partsNeeded: vr.partsNeeded.map((x) => (x.sku === p.sku ? { ...x, q: x.q - 1 } : x)).filter((x) => x.q > 0) }); }} style={{ width: 40, height: 40, borderRadius: 12, backgroundColor: '#ECF0F3', alignItems: 'center', justifyContent: 'center' }}><Icon name="remove" size={22} /></Pressable>
-                    <Text style={{ fontWeight: '900', fontSize: 20, minWidth: 26, textAlign: 'center', color: C.ink }}>{p.q}</Text>
-                    <Pressable disabled={locked} onPress={() => { void saveVisit({ partsNeeded: vr.partsNeeded.map((x) => (x.sku === p.sku ? { ...x, q: x.q + 1 } : x)) }); }} style={{ width: 40, height: 40, borderRadius: 12, backgroundColor: C.brand, alignItems: 'center', justifyContent: 'center' }}><Icon name="add" size={22} color="#fff" /></Pressable>
+                <View key={p.sku} style={{ gap: 8, paddingVertical: 10, borderTopWidth: 1, borderTopColor: C.line }}>
+                  <Row between>
+                    <View style={{ flex: 1 }}>
+                      <Text style={{ color: C.ink, fontSize: 18, fontWeight: '700' }}>{p.name ?? names[p.sku] ?? p.sku}</Text>
+                      <Muted>{p.no ?? p.sku}</Muted>
+                    </View>
+                    <Pressable disabled={locked} onPress={() => removePart(p.sku)} accessibilityRole="button" accessibilityLabel={t('Remove')} style={{ width: 44, height: 44, borderRadius: 12, backgroundColor: C.critBg, alignItems: 'center', justifyContent: 'center' }}><Icon name="trash" size={22} color={C.crit} /></Pressable>
                   </Row>
-                </Row>
+                  <Row between>
+                    <Row gap={8}>
+                      <Pressable disabled={locked || p.q <= 1} onPress={() => setQty(p.sku, -1)} accessibilityRole="button" accessibilityLabel="-" style={{ width: 44, height: 44, borderRadius: 12, backgroundColor: '#ECF0F3', alignItems: 'center', justifyContent: 'center', opacity: p.q <= 1 ? 0.4 : 1 }}><Icon name="remove" size={24} /></Pressable>
+                      <Text style={{ fontWeight: '900', fontSize: 22, minWidth: 30, textAlign: 'center', color: C.ink }}>{p.q}</Text>
+                      <Pressable disabled={locked} onPress={() => setQty(p.sku, 1)} accessibilityRole="button" accessibilityLabel="+" style={{ width: 44, height: 44, borderRadius: 12, backgroundColor: C.brand, alignItems: 'center', justifyContent: 'center' }}><Icon name="add" size={24} color="#fff" /></Pressable>
+                    </Row>
+                    <Row gap={8}>
+                      <Pressable disabled={locked} onPress={() => setAction(p.sku, 'repair')} style={{ paddingHorizontal: 14, paddingVertical: 11, borderRadius: 99, backgroundColor: p.action === 'repair' ? C.brand : '#ECEFF1' }}><Text style={{ color: p.action === 'repair' ? '#fff' : C.ink, fontWeight: '800', fontSize: 15 }}>{t('Repair')}</Text></Pressable>
+                      <Pressable disabled={locked} onPress={() => setAction(p.sku, 'replace')} style={{ paddingHorizontal: 14, paddingVertical: 11, borderRadius: 99, backgroundColor: p.action === 'replace' ? C.crit : '#ECEFF1' }}><Text style={{ color: p.action === 'replace' ? '#fff' : C.ink, fontWeight: '800', fontSize: 15 }}>{t('Replace')}</Text></Pressable>
+                    </Row>
+                  </Row>
+                </View>
               ))}
-              <Btn icon="add-circle" title={t('Add part')} onPress={() => setVpick((v) => !v)} disabled={locked} />
-              {vpick ? cat.map((c) => (
-                <Pressable key={c.sku} onPress={() => { if (!vr.partsNeeded.some((x) => x.sku === c.sku)) void saveVisit({ partsNeeded: [...vr.partsNeeded, { sku: c.sku, q: 1 }] }); setVpick(false); }} style={{ paddingVertical: 12, borderTopWidth: 1, borderTopColor: C.line, flexDirection: 'row', justifyContent: 'space-between' }}>
-                  <Text style={{ color: C.ink, fontSize: 18, flex: 1 }}>{c.name}</Text><Text style={{ color: C.muted }}>{c.van} {t('in my van')}</Text>
-                </Pressable>
-              )) : null}
+              <Btn icon="add-circle" title={vpick ? t('Done') : t('Add part')} kind={vpick ? 'primary' : 'default'} onPress={() => { setVpick((v) => !v); setVmore(false); }} disabled={locked} />
+              {vpick ? (
+                <View>
+                  <Muted>{t('Parts for this model')}: {job.brand}</Muted>
+                  {job.machineParts.map((m) => {
+                    const key = m.sku ?? m.no;
+                    const have = vr.partsNeeded.find((x) => x.sku === key);
+                    const st = cat.find((c) => c.sku === m.sku);
+                    return (
+                      <Pressable key={m.no} onPress={() => { if (have) setQty(key, 1); else void saveVisit({ partsNeeded: [...vrRef.current.partsNeeded, { sku: key, no: m.no, name: m.name, q: 1 }] }); }} style={{ paddingVertical: 12, borderTopWidth: 1, borderTopColor: C.line, flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+                        <View style={{ flex: 1 }}>
+                          <Text style={{ color: C.ink, fontSize: 18, fontWeight: '700' }}>{m.name}</Text>
+                          <Muted>{m.no} {'·'} {t('On the machine')} ×{m.qty}{st ? ` · ${t('In my van')} ${st.van} · ${t('Main warehouse')} ${st.main}` : ''}</Muted>
+                        </View>
+                        {have ? <Pill text={`✓ ${have.q}`} tone="ok" /> : <Icon name="add-circle" size={30} color={C.brand} />}
+                      </Pressable>
+                    );
+                  })}
+                  <Btn icon="list" title={t('Other parts')} onPress={() => setVmore((v) => !v)} />
+                  {vmore ? cat.filter((c) => !job.machineParts.some((m) => m.sku === c.sku)).map((c) => {
+                    const have = vr.partsNeeded.find((x) => x.sku === c.sku);
+                    return (
+                      <Pressable key={c.sku} onPress={() => { if (have) setQty(c.sku, 1); else void saveVisit({ partsNeeded: [...vrRef.current.partsNeeded, { sku: c.sku, name: c.name, q: 1 }] }); }} style={{ paddingVertical: 12, borderTopWidth: 1, borderTopColor: C.line, flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+                        <View style={{ flex: 1 }}><Text style={{ color: C.ink, fontSize: 18 }}>{c.name}</Text><Muted>{c.sku} {'·'} {t('In my van')} {c.van} {'·'} {t('Main warehouse')} {c.main}</Muted></View>
+                        {have ? <Pill text={`✓ ${have.q}`} tone="ok" /> : <Icon name="add-circle" size={30} color={C.brand} />}
+                      </Pressable>
+                    );
+                  }) : null}
+                </View>
+              ) : null}
               <Field label={t('Estimated hours')} value={vr.estHours ?? ''} keyboardType="decimal-pad" editable={!locked} onChangeText={(v) => { void saveVisit({ estHours: v }); }} />
             </Block>
           </>
@@ -325,8 +374,8 @@ export default function JobScreen() {
           )) : null}
         </Block>}
 
-        <Block icon="camera" title={t('Photos')} badge={`${photosDone}/2`} tone={photosDone === 2 ? 'ok' : 'warn'} locked={locked}>
-          <Row gap={10}>{photo('before')}{photo('after')}</Row>
+        <Block icon="camera" title={t('Photos')} badge={visit ? `${w.before ? 1 : 0}/1` : `${photosDone}/2`} tone={(visit ? !!w.before : photosDone === 2) ? 'ok' : 'warn'} locked={locked}>
+          <Row gap={10}>{photo('before')}{visit ? null : photo('after')}</Row>
         </Block>
 
         <Block icon="happy" title={t('Customer feedback')} badge={rating ? t(RATINGS.find((r) => r.value === rating)!.label) : undefined} tone={rating === 'unsatisfied' ? 'warn' : 'ok'} locked={locked}>
@@ -364,7 +413,7 @@ export default function JobScreen() {
 
       <CameraCapture
         visible={cam !== null}
-        title={cam ? t(cam === 'before' ? 'Before photo' : 'After photo') : ''}
+        title={cam ? t(cam === 'before' ? (visit ? 'Site photo' : 'Before photo') : 'After photo') : ''}
         onCancel={() => setCam(null)}
         onCapture={(uri) => { const k = cam; setCam(null); if (k) void save({ [k]: uri }); }}
       />

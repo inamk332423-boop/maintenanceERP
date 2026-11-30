@@ -41,6 +41,7 @@ export default function Reports() {
             </Row>
             <Text style={{ fontSize: 19, fontWeight: '700', color: C.ink }}>{j.title}</Text>
             <Muted>{j.cust} {'·'} {j.site}</Muted>
+            {isVisit(j) && j.work.visit?.verdict ? <Pill text={t(j.work.visit.verdict === 'repair' ? 'Needs repair' : 'Needs replacement')} tone={j.work.visit.verdict === 'repair' ? 'info' : 'warn'} icon={j.work.visit.verdict === 'repair' ? 'build' : 'swap-horizontal'} /> : null}
             {isVisit(j) && j.work.visit?.fault ? <View style={{ backgroundColor: '#F4F7F9', borderRadius: 10, padding: 10 }}><Text style={{ color: C.ink }}>{j.work.visit.faultType}: {j.work.visit.fault}</Text></View> : null}
             {j.work.custRemarks ? <Muted>{t('Customer remarks')}: {j.work.custRemarks}</Muted> : null}
             <Row gap={10}>

@@ -83,3 +83,4 @@ Alerts reach the phone while the app is open, and as a system notification once 
 - **Bigger text** across the app.
 - **Petty cash:** your balance, requests for cash, advances and loans (with status), and the weekly invoices you send to the office. Expenses can be paid from petty cash or your own money. Demo tools in Profile let you try the office paying a request or approving the week's invoices.
 - **My documents:** iqama (residence ID) and driving licence with number, expiry date and a warning when one is about to expire or has expired. Open it from the menu or Profile.
+- **Site visit parts and decision:** the parts picker lists the parts of the machine's model, parts can be removed, quantities use + and -, each part is marked Repair or Replace, and the machine gets a Needs repair or Needs replacement decision. Initial visits have a single Site photo.

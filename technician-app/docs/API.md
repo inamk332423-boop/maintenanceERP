@@ -48,3 +48,4 @@ Alert kinds: `assigned`, `changed`, `removed`, `parts`. `pri` is `urgent` or `hi
 - `GET /technician/petty-cash` returns the balance, limits, loan balance and instalment, the week and its deadline, whether anything is overdue, the requests, and the invoices not yet submitted.
 - `POST /technician/petty-cash/requests` with `{ kind: 'request' | 'advance' | 'loan', amount, reason, jobId?, months? }`.
 - `POST /technician/petty-cash/weekly-invoices` sends this week's petty cash expenses to the office. Expenses now carry `source` (`petty` or `own`) and `settlementId`.
+- Visit report `visit` also carries `verdict` (`repair` or `replace`), and each `partsNeeded` entry carries `name`, `no` (the part number on the machine) and `action` (`repair` or `replace`). Job `machineParts` are the parts of the machine's model.

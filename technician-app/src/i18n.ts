@@ -188,6 +188,18 @@ AR['Expired'] = 'منتهية';
 AR['days left'] = 'يوماً متبقية';
 AR['The office is told before a document expires. Renew it early so you can keep driving the company vehicle.'] = 'يُبلَّغ المكتب قبل انتهاء المستند. جدّده مبكراً لتستمر في قيادة مركبة الشركة.';
 
+AR['Needs repair'] = 'يحتاج إصلاحاً';
+AR['Needs replacement'] = 'يحتاج استبدالاً';
+AR['What does the machine need?'] = 'ماذا تحتاج الماكينة؟';
+AR['Repair'] = 'إصلاح';
+AR['Parts for this model'] = 'قطع هذا الموديل';
+AR['On the machine'] = 'على الماكينة';
+AR['Other parts'] = 'قطع أخرى';
+AR['Site photo'] = 'صورة الموقع';
+AR['Machine needs: repair or replace'] = 'الماكينة تحتاج: إصلاح أو استبدال';
+AR['Machine needs'] = 'الماكينة تحتاج';
+AR['Remove'] = 'حذف';
+
 export function translate(lang: Lang, s: string): string {
   return lang === 'ar' ? AR[s] ?? s : lang === 'ur' ? UR[s] ?? s : s;
 }

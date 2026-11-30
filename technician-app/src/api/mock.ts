@@ -21,7 +21,7 @@ type Db = {
   n: number;
 };
 
-const KEY = 'sp-mock-db-v5';
+const KEY = 'sp-mock-db-v6';
 const USERS: Record<string, { pw: string; s: Omit<Session, 'token'> }> = {
   ahmed: { pw: 'Tech@123', s: { techId: 't1', badge: 'TB-1041', mobile: '+966 50 111 2041', name: 'Ahmed Al-Harbi', nameAr: 'أحمد الحربي', vehicle: { plate: 'JED 4821', name: 'Toyota Hilux' } } },
   faisal: { pw: 'Tech@123', s: { techId: 't2', badge: 'TB-1042', mobile: '+966 50 111 2042', name: 'Faisal Qureshi', nameAr: 'فيصل قريشي', vehicle: { plate: 'RYD 7305', name: 'Nissan Urvan' } } },
@@ -50,6 +50,32 @@ const MP_AC = [
   { no: 'PK20-R410', name: 'Refrigerant R410A (kg)', qty: 9, sku: 'RF-410' },
   { no: 'PK20-BLT1', name: 'Blower belt B58', qty: 2 },
 ];
+
+/** The parts of each machine model. A visit report and the job sheet show the parts of the model that is being serviced. */
+const MODELS: Record<string, { no: string; name: string; qty: number; sku?: string }[]> = {
+  'Frostline PK-20': MP_AC,
+  'Frostline CR-12': [
+    { no: 'CR12-CMP', name: 'Scroll compressor 5 TR', qty: 1, sku: 'CM-ZR' }, { no: 'CR12-EFM', name: 'Evaporator fan motor 0.75 kW', qty: 2, sku: 'FM-075' }, { no: 'CR12-TH1', name: 'Digital thermostat', qty: 1, sku: 'TH-01' },
+    { no: 'CR12-FD', name: 'Filter dryer 3/8 in', qty: 1, sku: 'FD-038' }, { no: 'CR12-DFH', name: 'Defrost heater', qty: 2 }, { no: 'CR12-GSK', name: 'Door gasket', qty: 1 }, { no: 'CR12-TXV', name: 'Expansion valve', qty: 1 },
+  ],
+  'Frostline FZ-4': [
+    { no: 'FZ4-CT40', name: 'Compressor contactor 40A', qty: 1, sku: 'CT-4025' }, { no: 'FZ4-AF24', name: 'Air filter 24x24', qty: 2, sku: 'AF-2424' }, { no: 'FZ4-CP45', name: 'Run capacitor 45 uF', qty: 1, sku: 'CP-45' },
+    { no: 'FZ4-DFH', name: 'Defrost heater', qty: 1 }, { no: 'FZ4-GSK', name: 'Door gasket', qty: 1 },
+  ],
+  'Frostline SP-12': [
+    { no: 'SP12-CP', name: 'Run capacitor 45 uF', qty: 1, sku: 'CP-45' }, { no: 'SP12-AF', name: 'Air filter 24x24', qty: 2, sku: 'AF-2424' }, { no: 'SP12-FM', name: 'Fan motor 0.75 kW', qty: 1, sku: 'FM-075' }, { no: 'SP12-TH', name: 'Digital thermostat', qty: 1, sku: 'TH-01' }, { no: 'SP12-RF', name: 'Refrigerant R410A (kg)', qty: 2, sku: 'RF-410' },
+  ],
+  'Frostline CH-150': [
+    { no: 'CH150-CMP', name: 'Scroll compressor 5 TR', qty: 2, sku: 'CM-ZR' }, { no: 'CH150-CT', name: 'Compressor contactor 40A', qty: 2, sku: 'CT-4025' }, { no: 'CH150-FD', name: 'Filter dryer 3/8 in', qty: 2, sku: 'FD-038' },
+    { no: 'CH150-HPS', name: 'High pressure switch', qty: 2 }, { no: 'CH150-RF', name: 'Refrigerant R410A (kg)', qty: 40, sku: 'RF-410' },
+  ],
+  'VoltGen G100': [
+    { no: 'G100-OF', name: 'Oil filter', qty: 1 }, { no: 'G100-FF', name: 'Fuel filter', qty: 2 }, { no: 'G100-AF', name: 'Air filter', qty: 1 }, { no: 'G100-BAT', name: 'Starter battery', qty: 2 }, { no: 'G100-AVR', name: 'AVR module', qty: 1 },
+  ],
+  'AeroCool WP-3': [
+    { no: 'WP3-SEAL', name: 'Pump mechanical seal', qty: 1, sku: 'PS-1' }, { no: 'WP3-IMP', name: 'Impeller', qty: 1 }, { no: 'WP3-BRG', name: 'Bearing set', qty: 2 }, { no: 'WP3-PSW', name: 'Pressure switch', qty: 1 }, { no: 'WP3-CP', name: 'Run capacitor 45 uF', qty: 1, sku: 'CP-45' },
+  ],
+};
 const emptyWork = (n: number): JobWork => ({ step: 0, chk: Array(n).fill(false), mp: {}, parts: [] });
 
 const CONTACT: Record<string, { c: string; m: string }> = {
@@ -63,7 +89,7 @@ const CATALOG: [string, string, string, number, number][] = [
 ];
 function job(id: string, title: string, cust: string, site: string, asset: string, brand: string, type: Job['type'], pri: Job['pri'], start: number, dur: number, extra: Partial<Job> = {}): Job {
   return {
-    id, title, cust, site, asset, brand, type, pri, status: 'assigned', start, dur, checklist: CHK[type], machineParts: MP_AC,
+    id, title, cust, site, asset, brand, type, pri, status: 'assigned', start, dur, checklist: CHK[type], machineParts: MODELS[brand] ?? MP_AC,
     custContact: CONTACT[cust]?.c, custMobile: CONTACT[cust]?.m, work: emptyWork(CHK[type].length), ...extra,
   };
 }
@@ -83,7 +109,7 @@ function seed(techId: string): Db {
     t3: [done(job('JS004', 'Pump seal replacement', 'Bayt Al Salam Residence', 'Al Rawdah, basement', 'Water pump set', 'AeroCool WP-3', 'Breakdown', 'normal', 8, 2)), job('JS010', 'Pump pressure low', 'Bayt Al Salam Residence', 'Al Rawdah, basement', 'Water pump set', 'AeroCool WP-3', 'Breakdown', 'normal', 11, 3)],
     t4: [
       job('JS012', 'Initial visit: new cold room unit', 'Najd Cold Stores', 'Al Safa, unit 4', 'Cold room 12 m3', 'Frostline CR-12', 'Visit', 'normal', 10, 1, { lat: 21.55, lng: 39.17, description: 'Customer says the cold room does not reach 2 C. Check the unit and find the fault.' }),
-      done(job('JS011', 'Initial visit: store freezer', 'Al Noor Supermarket', 'Al Naeem, rear store', 'Freezer unit', 'Frostline FZ-4', 'Visit', 'normal', 8, 1), { rating: 'satisfied', custRemarks: 'Technician explained the problem clearly.', visit: { machine: { 'PK20-CT40': 'faulty', 'PK20-AF24': 'worn', 'PK20-CP45': 'good', 'PK20-R410': 'good', 'PK20-BLT1': 'good' }, faultType: 'Electrical', fault: 'Compressor contactor burnt, compressor starts then trips.', recommendation: 'Replace the contactor and both filters, then test under load.', partsNeeded: [{ sku: 'CT-4025', q: 1 }, { sku: 'AF-2424', q: 2 }], estHours: '3', photos: [] } }),
+      done(job('JS011', 'Initial visit: store freezer', 'Al Noor Supermarket', 'Al Naeem, rear store', 'Freezer unit', 'Frostline FZ-4', 'Visit', 'normal', 8, 1), { rating: 'satisfied', custRemarks: 'Technician explained the problem clearly.', visit: { machine: { 'FZ4-CT40': 'faulty', 'FZ4-AF24': 'worn', 'FZ4-CP45': 'good', 'FZ4-DFH': 'good', 'FZ4-GSK': 'good' }, faultType: 'Electrical', fault: 'Compressor contactor burnt, compressor starts then trips.', recommendation: 'Replace the contactor and both filters, then test under load.', verdict: 'replace', partsNeeded: [{ sku: 'CT-4025', no: 'FZ4-CT40', name: 'Compressor contactor 40A', q: 1, action: 'replace' }, { sku: 'AF-2424', no: 'FZ4-AF24', name: 'Air filter 24x24', q: 2, action: 'replace' }], estHours: '3', photos: [] } }),
     ],
   };
   const lastKm = { t1: 48560, t2: 63253, t3: 31914, t4: 75494 }[techId as 't1'] ?? 50000;
