@@ -228,7 +228,7 @@ export const mockApi: Api = {
   },
   async pettyCash() {
     const d = await load();
-    const spent = d.expenses.filter((x) => x.source === 'petty' && x.status === 'approved').reduce((s, x) => s + x.amount, 0);
+    const spent = d.expenses.filter((x) => x.source === 'petty' && x.status !== 'rejected').reduce((s, x) => s + x.amount, 0);
     const given = d.petty.filter((r) => r.status === 'paid' && r.kind === 'request').reduce((s, r) => s + (r.paidAmt ?? 0), 0);
     const dt = new Date(); dt.setDate(dt.getDate() + ((4 - dt.getDay() + 7) % 7));
     const unsub = d.expenses.filter((x) => x.source === 'petty' && x.status === 'pending' && !x.settlementId);
