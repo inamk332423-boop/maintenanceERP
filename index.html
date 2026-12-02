@@ -1519,7 +1519,7 @@ function pgDash(){
  var tour='<div class="card"><div class="tour">'+
   [['Create new job','wizOpen','','create'],['Customer','nav','customers','customers'],['Job sheet','nav','orders','orders'],['Dispatch','nav','dispatch','dispatch'],['Complete it on the technician phone','tourView','technician','__tech'],['Send its invoice to ZATCA','tour','invoices','invoices']].filter(function(x){return x[3]==='create'?canDo('create'):x[3]==='__tech'?canView('technician'):canPage(x[3])}).map(function(x,i){return '<button data-act="'+x[1]+'" data-p="'+x[2]+'"><span class="n">'+(i+1)+'</span><span style="font-weight:600">'+tr(x[0])+'</span></button>'}).join('')+'</div></div>';
 
- var hr=new Date().getHours(),gr=hr<12?'Good morning':hr<18?'Good afternoon':'Good evening',who=state.user?state.user.name:'';return pagehead(tr('Dashboard'),tr(gr)+', '+esc(who))+kh+th+ah+tour}
+ return tour+kh+th+ah}
 /* ---------- live technician tracking (simulated GPS) ---------- */
 var tracks={},JOURNEY=40,STALE=8000,STOPWARN=15000,IDLEWARN=30*MIN;
 /* seeded work timeline, in minutes before the page opened: [travel start, arrived on site, completed] */
