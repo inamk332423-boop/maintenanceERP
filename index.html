@@ -141,7 +141,7 @@ textarea{min-height:76px;resize:vertical}
 .track{position:relative;height:66px}
 .cells{position:absolute;inset:0;display:grid;grid-template-columns:repeat(10,1fr)}
 .cell{border:0;border-inline-start:1px solid var(--line);background:transparent;padding:0;cursor:default}
-.brow{grid-template-columns:250px minmax(0,1fr)}.who{padding:8px 12px}.who .wn{font:400 17px var(--font-body);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.brow{grid-template-columns:330px minmax(0,1fr)}.board .who .wn{overflow:visible;text-overflow:clip;flex:none}.board .who .wv{flex:none}.who{padding:8px 12px}.who .wn{font:400 17px var(--font-body);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
 .track{height:52px}.cell.past{background:repeating-linear-gradient(135deg,transparent 0 6px,rgba(120,130,140,.14) 6px 8px);cursor:not-allowed}
 .sel-on .cell:not(.past){cursor:copy}.sel-on .cell:hover,.cell.over{background:var(--brand-soft)}
 .blk{position:absolute;top:8px;bottom:8px;border-radius:8px;border:1px solid var(--c);background:color-mix(in srgb,var(--c) 14%,var(--surface));padding:4px 8px;text-align:start;font:600 14px var(--font-body);overflow:hidden;cursor:pointer;z-index:2;display:flex;flex-direction:column;gap:1px;color:var(--ink)}
