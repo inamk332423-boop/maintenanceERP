@@ -3720,7 +3720,6 @@ function techHome(me){var jobs=tickets.filter(function(x){return x.tech===me.id&
   :'<div class="thnext empty">'+ic('check')+'<b>'+tr(jobs.length?'All jobs done':'No jobs yet')+'</b></div>';
  var grid=
   tile('tGo',' data-t="jobs"','ticket','My jobs',open.length+' '+tr('open'),done+' '+tr('done')+' · '+jobs.length+' '+tr('today'),open.length?'info':'ok')+
-  tile('tGo',' data-t="attend"','clock','Attendance',tr(on?'On duty':'Off duty'),on?tr('since')+' '+hm(a.sessions[a.sessions.length-1].in)+(hp?' · '+tr('Helper')+' '+tr(hOn(hp.id)?'in':'not in'):''):tr('Tap to punch in'),on?'ok':'warn')+
   tile('vchkOpen','','nav','Vehicle check',tr(!vo?'Not done':!vp?'Opening done':'All done'),(VINFO[me.id]||{}).plate?esc(VINFO[me.id].plate)+(od?' · '+(od.left<=0?tr('Oil change due'):kmTxt(od.left)+' km '+tr('to oil change')):''):'',!vo?'warn':od&&od.left<=0?'crit':'ok')+
   tile('tGo',' data-t="petty"','invoice','Petty cash','SAR '+money(wal),tr('Cash you hold'),'')+
   tile('tGoExp','','invoice','Expense claim',tr('New claim'),tr('Fuel, food, refreshments'),'')+
