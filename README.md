@@ -186,3 +186,8 @@ Every customer and every supplier has a unique code that the system assigns (cus
 ## Colour scheme
 
 ServicePro uses its own "Teal and Gold" signature palette: deep teal brand and navigation, gold accent, warm sand surfaces (light and dark mode), and a sand-to-teal launcher with teal, gold, coral and sky icon art. The technician app theme matches (`technician-app/src/theme.ts`).
+
+## ZATCA e-invoicing (Phase 2 preparation, not compliant yet)
+Settings > ZATCA e-invoicing checks the company details and keeps a register of issued invoices, credit notes and debit notes: UBL 2.1 XML, UUID, invoice counter (ICV), previous invoice hash (PIH) chain, field checks and XML download. Each invoice and note also shows its own checks. Rules follow ZATCA's XML Implementation Standard and Security Features Implementation Standards, version 1.2 (2023-05-19).
+
+Not done, and needed before real use: onboarding on the Fatoora portal (CSID), ECDSA secp256k1 signing (and QR tags 7 to 9), validation with the ZATCA SDK (including exact C14N11 hashing), clearance and reporting APIs, and a server archive. "Cleared" and "Reported" statuses are simulated. The register is kept in the browser only.
