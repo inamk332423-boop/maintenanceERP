@@ -1567,7 +1567,7 @@ function pgDash(){
 
  var mods=[['vehicles','Vehicle management','nav'],['orders','Job sheet management','ticket'],['customers','Customers','users'],['live','Technicians','users'],['payroll','Payroll management','users'],['petty','Petty cash management','invoice'],['invoices','Invoice management','invoice']].filter(function(x){return canPage(x[0])});
  var mh=mods.length?'<div class="modtiles" role="navigation" aria-label="'+tr('Modules')+'">'+mods.map(function(x){return '<button type="button" class="modtile" data-act="nav" data-p="'+x[0]+'"><span class="mi">'+ic(x[2])+'</span><span>'+tr(x[1])+'</span></button>'}).join('')+'</div>':'';
- return tour+mh+th+ah}
+ return mh+th+ah}
 /* ---------- live technician tracking (simulated GPS) ---------- */
 var tracks={},JOURNEY=40,STALE=8000,STOPWARN=15000,IDLEWARN=30*MIN;
 /* seeded work timeline, in minutes before the page opened: [travel start, arrived on site, completed] */
