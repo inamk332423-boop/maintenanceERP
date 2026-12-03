@@ -191,3 +191,7 @@ ServicePro uses its own "Teal and Gold" signature palette: deep teal brand and n
 Settings > ZATCA e-invoicing checks the company details and keeps a register of issued invoices, credit notes and debit notes: UBL 2.1 XML, UUID, invoice counter (ICV), previous invoice hash (PIH) chain, field checks and XML download. Each invoice and note also shows its own checks. Rules follow ZATCA's XML Implementation Standard and Security Features Implementation Standards, version 1.2 (2023-05-19).
 
 Not done, and needed before real use: onboarding on the Fatoora portal (CSID), ECDSA secp256k1 signing (and QR tags 7 to 9), validation with the ZATCA SDK (including exact C14N11 hashing), clearance and reporting APIs, and a server archive. "Cleared" and "Reported" statuses are simulated. The register is kept in the browser only.
+
+## Saved records
+
+Records stay after a page reload. They are saved in this browser only (IndexedDB `sp-records`, plus a few `sp-` keys in local storage). They are not shared between devices or browsers, and clearing the site data in the browser removes them and brings back the demo data. If the app is open in two tabs and both change records, the second one stops saving and asks you to reload it. A real deployment needs a server and database.
