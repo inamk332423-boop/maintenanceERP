@@ -1433,6 +1433,9 @@ function missing(t){var l=L(t),m=[];if(l.step<2)m.push(tr('Check in'));if(!l.bef
 function outCount(){return Object.keys(outbox).length}
 function pendingParts(t,sku){var l=L(t),c=0;for(var i=l.synced;i<l.parts.length;i++)if(l.parts[i].sku===sku)c++;return c}
 function vanAvail(t,sku){var p=parts.find(function(x){return x.sku===sku});return (p.van[t.tech]||0)-pendingParts(t,sku)}
+function invFromJob(t){if(t.type==='Visit'||t.visit)return null;var iv=invoices.find(function(i){return i.wo===t.id});if(iv)return iv;
+ var lines=[{sku:'SV-001',d:t.title+', labour',q:t.dur,p:180}];t.parts.forEach(function(e){var p=parts.find(function(x){return x.sku===e.sku});if(p)lines.push({sku:p.sku,d:p.name,q:e.q,p:p.price})});
+ iv={id:'INV2026-'+('0000'+(invN++)).slice(-4),cust:t.cust,type:custType(t.cust),wo:t.id,lines:lines,status:'draft',paid:false,buyerVat:custVat(t.cust),at:Date.now()};invoices.unshift(iv);return iv}
 function syncTicket(t){var l=t.local;if(!l)return;
  var bump=function(s,k,v){if(ST.indexOf(t.status)<ST.indexOf(s)){t.status=s;log(t,k,v)}};
  if(l.step>=1)bump('enroute','Technician on the way');
@@ -1440,8 +1443,7 @@ function syncTicket(t){var l=t.local;if(!l)return;
  while(l.synced<l.parts.length){var e=l.parts[l.synced];var p=parts.find(function(x){return x.sku===e.sku});if(p)p.van[t.tech]=Math.max(0,(p.van[t.tech]||0)-e.q);t.parts.push({sku:e.sku,q:e.q});audit('Used part on job',t.id,(p?p.name:e.sku)+' \u00d7 '+e.q);l.synced++}
  t.photos={before:l.before,after:l.after,xb:(l.xb||[]).slice(),xa:(l.xa||[]).slice()};
  if(l.done){bump('done','Job completed, report sent');if(l.paperSigned&&!t.paperSigned){t.paperSigned=true;t.sigAt=Date.now();log(t,'Customer signed the printed report',fmtDT(t.sigAt))}
-  if(t.type!=='Visit'&&!invoices.some(function(i){return i.wo===t.id})){var lines=[{sku:'SV-001',d:t.title+', labour',q:t.dur,p:180}];t.parts.forEach(function(e){var p=parts.find(function(x){return x.sku===e.sku});lines.push({sku:p.sku,d:p.name,q:e.q,p:p.price})});
-   invoices.unshift({id:'INV2026-'+('0000'+(invN++)).slice(-4),cust:t.cust,type:custType(t.cust),wo:t.id,lines:lines,status:'draft',paid:false,buyerVat:custVat(t.cust),at:Date.now()})}}
+  invFromJob(t)}
 }
 function queueSync(t){if(state.online)syncTicket(t);else outbox[t.id]=1}
 
@@ -1762,6 +1764,7 @@ function jobActions(t){var fin=ST.indexOf(t.status)>=4,iv=invoices.find(function
  else{var isVisit=t.type==='Visit'||!!t.visit;
   if(isVisit){var q=QT.list.find(function(x){return x.visit===t.id});if(q)o.push('<button type="button" class="btn sm" data-act="goQuote" data-id="'+esc(q.id)+'">'+ic('report')+tr('Quotation')+' '+esc(q.id)+'</button>');else if(t.visit)o.push(b('qFromVisit',t.id,'report','Make quotation',1))}
   if(iv){if(iv.status==='draft'||iv.status==='rejected'){o.push(canPage('invoices')?b('invReview',iv.id,'check','Review and issue invoice',1):pill(tr('Proforma, awaiting approval'),'warn','clock'))}else if(iv.status==='sending')o.push(pill(tr('Sending'),'info','clock'));else o.push(b('invPdf',iv.id,'invoice','Invoice PDF'))}
+  else if(!isVisit&&canPage('invoices'))o.push(b('jsInvoice',t.id,'check','Review and issue invoice',1));
   o.push(b('jsOpen',t.id,'ticket','Job sheet'))}
  return '<div class="row" style="gap:6px">'+o.join('')+'</div>'}
 function jsViewHtml(){var id=state.jsView,t=id&&tkOf(id);if(!t)return '';var html=sheetHtml(t).replace(' id="a4"','');
@@ -4251,6 +4254,7 @@ A.stGo=function(el){var t=tkOf(el.dataset.id);if(!t)return;
  if(ST.indexOf(t.status)<4){state.drawer=null;state.page='crew';state.crD='';if(t.tech){state.lmSel=t.tech}render();var m=$('#lmap');if(m)m.scrollIntoView({behavior:'smooth',block:'center'});return}
  var iv=invoices.find(function(i){return i.wo===t.id});if(t.status==='invoiced'&&iv&&canPage('invoices')){state.drawer=null;state.page='invoices';state.invId=iv.id;render();return}
  state.drawer=null;state.jsView=t.id;render()};
+A.jsInvoice=function(el){var t=tkOf(el.dataset.id);if(!t||!canPage('invoices'))return;var had=invoices.some(function(i){return i.wo===t.id}),iv=invFromJob(t);if(!iv)return;if(!had)audit('Draft invoice created from job sheet',iv.id,t.id+' · '+t.cust);A.invReview({dataset:{id:iv.id}})};
 A.jsOpen=function(el){state.drawer=null;state.jsView=el.dataset.id;render()};
 A.jsClose=function(){state.jsView=null;render()};
 A.goQuote=function(el){state.drawer=null;state.view='office';state.page='quotes';state.qf=null;state.qView=el.dataset.id;render();qShowPanel()};
