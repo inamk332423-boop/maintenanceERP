@@ -3,7 +3,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>ServicePro</title>
 <meta name="claude:viewport-fit-sides" content="cover">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600&family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap">
 <style>
 /* Layout: top bar with a view switch. Office = left nav + work area. Technician and customer apps = phone frames beside a short "try this" guide. */
 :root{
@@ -856,8 +856,16 @@ function poDocPage(o){
  var form='<div class="card stack"><h2 style="margin:0">'+tr('Order details')+'</h2><p class="muted small" style="margin:0">'+tr('Fill in the supplier and price before you send the order. The document below updates as you type.')+'</p>'+supFormHtml('po',o.id)+'<div class="formgrid"><div class="field"><label for="po-sup">'+tr('Supplier')+'</label><input type="text" id="po-sup" list="po-sups" data-inp="pof" data-f="supplier" value="'+esc(o.supplier||'')+'" autocomplete="off"><datalist id="po-sups">'+prSupplierList().map(function(x){return '<option value="'+esc(x)+'">'}).join('')+'</datalist>'+supNewBtn('po',o.id)+'</div><div class="field"><label for="po-price">'+tr('Unit price')+' (SAR, '+tr('excluding VAT')+')</label><input type="number" inputmode="decimal" step="0.01" min="0" id="po-price" data-inp="pof" data-f="price" value="'+esc(o.price||'')+'"></div></div><div class="field"><label for="po-note">'+tr('Notes')+'</label><input type="text" id="po-note" data-inp="pof" data-f="note" value="'+esc(o.note||'')+'"></div></div>';
  var qc=o.quote?qCard(o):'';return pagehead(tr('Purchase order')+' '+esc(o.id),tr('Purchase request')+' '+esc(o.pr),'<button class="btn" data-act="poBack">'+ic('back','flip')+tr('Back to purchase orders')+'</button><button class="btn" data-act="poPrint">'+tr('Print')+'</button><button class="btn pri" data-act="poPdf" data-id="'+esc(o.id)+'">'+tr('Download PDF')+'</button>')+'<div class="stack">'+form+qc+'<div class="a4wrap" id="a4wrap">'+poHtml(o)+'</div></div>'}
 var _poLibs=null;
+/* Arabic in PDFs: html2canvas draws Arabic letter by letter (unjoined, reversed) when it sits inside English text or has letter spacing. Put every Arabic run in its own right-to-left box with the Arabic font before the capture. */
+var AR_RUN=/[؀-ۿݐ-ݿﭐ-﷿ﹰ-﻿](?:[؀-ۿݐ-ݿﭐ-﷿ﹰ-﻿‌‏ ()،؛؟:.\-]*[؀-ۿݐ-ݿﭐ-﷿ﹰ-﻿)])?/g;
+function pdfArabic(root){if(!root||!root.querySelectorAll)return;var w=document.createTreeWalker(root,NodeFilter.SHOW_TEXT),list=[],n;while((n=w.nextNode())){AR_RUN.lastIndex=0;if(AR_RUN.test(n.nodeValue)&&!(n.parentNode&&/^(STYLE|SCRIPT)$/i.test(n.parentNode.nodeName)))list.push(n)}
+ list.forEach(function(t){var v=t.nodeValue.replace(/[⁦-⁩]/g,''),f=document.createDocumentFragment(),last=0,m;AR_RUN.lastIndex=0;
+  while((m=AR_RUN.exec(v))){if(m.index>last)f.appendChild(document.createTextNode(v.slice(last,m.index)));var sp=document.createElement('span');sp.dir='rtl';sp.setAttribute('lang','ar');sp.style.cssText="display:inline-block;direction:rtl;unicode-bidi:isolate;letter-spacing:0;word-spacing:0;text-transform:none;white-space:pre;font-family:'IBM Plex Sans Arabic','Segoe UI',Tahoma,Arial,sans-serif;font-style:normal";sp.textContent=m[0];f.appendChild(sp);last=m.index+m[0].length}
+  if(last<v.length)f.appendChild(document.createTextNode(v.slice(last)));t.parentNode.replaceChild(f,t)});
+ [root].concat([].slice.call(root.querySelectorAll('*'))).forEach(function(el){if(el.textContent&&/[؀-ۿ]/.test(el.textContent))el.style.letterSpacing='0'})}
+function pdfFonts(){if(!document.fonts||!document.fonts.load)return Promise.resolve();return Promise.all(['400','500','600','700'].map(function(w){return document.fonts.load(w+' 14px "IBM Plex Sans Arabic"','أمر عمل')})).catch(function(){})}
 function loadPoLibs(){if(_poLibs)return _poLibs;var b='https://cdnjs.cloudflare.com/ajax/libs/';
- _poLibs=(window.html2canvas?Promise.resolve():loadScriptOnce(b+'html2canvas/1.4.1/html2canvas.min.js')).then(function(){return window.jspdf?0:loadScriptOnce(b+'jspdf/2.5.1/jspdf.umd.min.js')}).then(function(){return {h2c:window.html2canvas,jsPDF:window.jspdf.jsPDF}});
+ _poLibs=(window.html2canvas?Promise.resolve():loadScriptOnce(b+'html2canvas/1.4.1/html2canvas.min.js')).then(function(){return window.jspdf?0:loadScriptOnce(b+'jspdf/2.5.1/jspdf.umd.min.js')}).then(function(){return {h2c:function(el,o){pdfArabic(el);return pdfFonts().then(function(){return window.html2canvas(el,o)})},jsPDF:window.jspdf.jsPDF}});
  _poLibs.catch(function(){_poLibs=null});return _poLibs}
 function poMakePdf(o){return loadPoLibs().then(function(L){var host=document.createElement('div');host.style.cssText='position:fixed;left:-10000px;top:0;width:794px;z-index:-1';host.innerHTML=poHtml(o);var el=host.firstChild;el.removeAttribute('id');el.style.transform='none';document.body.appendChild(host);
   return (document.fonts&&document.fonts.ready?document.fonts.ready:Promise.resolve()).then(function(){return L.h2c(el,{scale:2,backgroundColor:'#ffffff',useCORS:true})}).then(function(cv){document.body.removeChild(host);
