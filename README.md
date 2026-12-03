@@ -195,3 +195,13 @@ Not done, and needed before real use: onboarding on the Fatoora portal (CSID), E
 ## Saved records
 
 Records stay after a page reload. They are saved in this browser only (IndexedDB `sp-records`, plus a few `sp-` keys in local storage). They are not shared between devices or browsers, and clearing the site data in the browser removes them and brings back the demo data. If the app is open in two tabs and both change records, the second one stops saving and asks you to reload it. A real deployment needs a server and database.
+
+## More ERP modules
+
+- Sales > Enquiries: follow a lead to a customer, a quotation and won or lost.
+- Inventory > Stock count and value: count a location, post differences to the accounts, value stock at cost.
+- Purchasing > Supplier balances: what is owed, age of the debt, statement and payment.
+- Accounting > Fixed assets (monthly straight-line depreciation, sale or scrap) and Cash flow.
+- Employees > Leave (approved unpaid leave becomes absent days in payroll) and End of service (estimate only).
+- Reports > Service performance.
+- Settings > Backup and restore (admin only). The activity log is not part of the backup.
