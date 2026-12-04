@@ -562,6 +562,36 @@ button.vcrow{cursor:pointer}
 .phone .spsub{display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;border-top:1px solid var(--line);padding-top:7px}
 [lang=ur] .phone .splc .spn{line-height:2.1;font-size:14px!important}
 [lang=ur] .phone .ptabs .btn{height:50px;line-height:1.9}
+
+/* job sheet laid out like a printed maintenance invoice: logo, two language header, boxed details, parts table, totals, terms and signatures */
+.a4.jx{--ink:#000;color:#000;gap:0;padding:20px 34px 18px;font:11.5px/1.35 Arial,'IBM Plex Sans Arabic',sans-serif}
+.jx .jx-ar{unicode-bidi:isolate}
+.jx-brand{display:flex;justify-content:center;align-items:center;gap:12px;margin-bottom:6px}
+.jx-brand img{max-height:66px;max-width:150px}.jx-nologo{width:62px;height:62px;border:1px dashed #777;border-radius:12px;display:flex;align-items:center;justify-content:center;color:#777}
+.jx-bar{font-size:23px;font-weight:700;text-align:left}.jx-ben{font-size:21px}
+.jx-co{display:flex;justify-content:space-between;gap:20px;font-size:12.5px;line-height:1.5;margin:0 12px 10px}
+.jx-co b{font-size:14px}
+.jx-t{width:100%;border-collapse:collapse;table-layout:fixed}
+.jx-t td,.jx-t th{border:1px solid #000;padding:5px 8px;vertical-align:middle;overflow-wrap:anywhere;white-space:normal;color:#000;background:#fff;font-size:11.5px}
+.jx-t .c{text-align:center}.jx-t .r{text-align:right}
+.jx-bar4{margin-bottom:12px;font-size:12.5px}.jx-bar4 td{height:30px}.jx-bar4 td:first-child span:first-child{margin-right:22px}.jx-small{font-size:10px}
+.jx-info{display:grid;grid-template-columns:1.55fr 1fr;border:1px solid #000;margin-bottom:14px}
+.jx-info>div+div{border-left:1px solid #000}
+.jx-f{display:grid;grid-template-columns:104px minmax(0,1fr);min-height:38px;border-bottom:1px solid #000}
+.jx-f:last-child{border-bottom:0}
+.jx-l{display:flex;flex-direction:column;justify-content:center;padding:1px 5px;font-size:10.5px;line-height:1.35}
+.jx-l .jx-ar{text-align:left;align-self:flex-start}
+.jx-v{display:flex;align-items:center;padding:3px 8px;overflow-wrap:anywhere;min-width:0}
+.jx-items th{font-weight:400;text-align:center;line-height:1.6}.jx-items th span{display:block}
+.jx-items th:nth-child(1){width:9%}.jx-items th:nth-child(2){width:15%}.jx-items th:nth-child(4){width:8%}.jx-items th:nth-child(5){width:12%}.jx-items th:nth-child(6){width:14%}
+.jx-tot{margin-top:-1px;width:70%;margin-left:30%}.jx-tot td:last-child{width:20%}.jx-tot td{padding:3px 8px}
+.jx-tl{display:table-cell}.jx-tl span:first-child{float:left}.jx-tl .jx-ar{float:right}.jx-tot tr.s td{font-weight:700}
+.jx-terms{margin-top:16px;font-size:11.5px}.jx-th{display:flex;justify-content:space-between;font-weight:700;font-size:12.5px;margin-bottom:6px}
+.jx-2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:22px}.jx-2 p{margin:3px 0;line-height:1.45}
+.jx-sign{display:grid;grid-template-columns:1fr 1.15fr 1fr;gap:16px;margin-top:auto;padding-top:18px;align-items:end;font-size:11.5px}
+.jx-sign>div{display:flex;flex-direction:column;gap:7px}.jx-sign>div>.jx-ar{text-align:center}
+.jx-sl{display:flex;align-items:flex-end;gap:4px;white-space:nowrap}.jx-sl i{flex:1;border-bottom:1px solid #000;min-width:30px;height:16px;font-style:normal;text-align:center;overflow:hidden}
+.jx-mid{text-align:center}
 </style>
 <div class="app" id="app"></div>
 <div id="toast" role="status" aria-live="polite"></div>
@@ -1123,7 +1153,7 @@ function invBtnFor(t,big){var iv=invoices.find(function(i){return i.wo===t.id});
 function a4Pdf(html){return loadPoLibs().then(function(L){var host=document.createElement('div');host.style.cssText='position:fixed;left:-10000px;top:0;width:794px;z-index:-1';host.innerHTML=sarHtml(html);var el=host.firstChild;el.removeAttribute('id');el.style.transform='none';Array.prototype.slice.call(el.querySelectorAll('input')).forEach(function(i){var sp=document.createElement('span');sp.textContent=i.value;i.parentNode.replaceChild(sp,i)});document.body.appendChild(host);
  return (document.fonts&&document.fonts.ready?document.fonts.ready:Promise.resolve()).then(function(){return L.h2c(el,{scale:2,backgroundColor:'#ffffff',useCORS:true})}).then(function(cv){document.body.removeChild(host);
   var doc=new L.jsPDF({unit:'pt',format:'a4'}),pw=doc.internal.pageSize.getWidth(),ph=doc.internal.pageSize.getHeight(),ih=cv.height*pw/cv.width,img=cv.toDataURL('image/jpeg',.92),pages=Math.max(1,Math.ceil(ih/ph-0.01));
-  for(var i=0;i<pages;i++){if(i)doc.addPage();doc.addImage(img,'JPEG',0,-i*ph,pw,ih)}return doc},function(e){if(host.parentNode)document.body.removeChild(host);throw e})})}
+  if(el.classList.contains('jx')&&ih<ph*1.3){/* the job sheet is one page: shrink it slightly if the fonts made it taller */var k=Math.min(1,ph/ih);doc.addImage(img,'JPEG',(pw-pw*k)/2,0,pw*k,ih*k);return doc}for(var i=0;i<pages;i++){if(i)doc.addPage();doc.addImage(img,'JPEG',0,-i*ph,pw,ih)}return doc},function(e){if(host.parentNode)document.body.removeChild(host);throw e})})}
 function invDownloadPdf(iv){audit('Downloaded invoice PDF'+(iv.status==='draft'?' (proforma)':''),iv.id,iv.cust);toast(tr('Preparing the invoice PDF...'));
  a4Pdf(a4Html(iv)).then(function(doc){var name=(iv.status==='draft'&&iv.pf?iv.pf.no:iv.id+(iv.status==='draft'?'-proforma':''))+'.pdf',blob=doc.output('blob');return DL?DL.save({filename:name,data:blob}):doc.save(name)}).then(function(){toast(tr('Invoice PDF saved.'))},function(e){if(e&&e.code==='declined')return;toast(tr('Could not create the PDF. Check your internet connection and try again.'))})}
 function invIssueNow(iv){if(!iv||(iv.status!=='draft'&&iv.status!=='rejected'))return;
@@ -3087,13 +3117,37 @@ function jsMeta(t){var tr=bi,te=techOf(t.tech)||{},a=assetOf(t.asset)||{},c=cust
   col('Technician',f('Name',te.name,1)+f('Badge ID',te.badge)+f('Mobile',te.mobile))+
   col('Customer',f('Customer name',t.cust,1)+f('Contact person',(br&&br.contact)||c.contact)+f('Mobile',(br&&br.phone)||c.phone)+f('Site',(br&&br.address)||a.site))+
   col('Customer machine',f('Machine',a.name,1)+f('Model',a.brand)+f('Serial number',a.serial))+'</div>'}
-function sheetHtml(t){if(t.visit)return visitHtml(t);var tr=bi,te=techOf(t.tech)||{},a=assetOf(t.asset)||{},l=L(t),ph=function(x){return esc(x||'-')};
- var head='<div class="ah"><div class="ahl"><div><div class="coname">'+esc(CO.nameEn||'[Company name]')+'</div><div class="coname ar" dir="rtl">'+esc(CO.nameAr||'')+'</div></div></div><div class="ahr"><div class="atitle">Job sheet</div><div class="atitle ar" dir="rtl">أمر عمل</div></div></div>';
- var meta=jsMeta(t);
- var fin=ST.indexOf(t.status)>=4,items=chkItems(t).map(function(c,i){return '<tr><td>'+((l.chk[i]||fin)?'&#10003; ':'&#9744; ')+esc(c)+'</td></tr>'}).join('');
- var pt=(t.parts||[]).map(function(e){var x=prodOfSku(e.sku);return '<tr><td>'+esc(x?x.r.name:e.sku)+'</td><td>× '+e.q+'</td></tr>'}).join('')||'<tr><td>-</td></tr>';
- var rt=RATE[t.rating];
- return '<div class="a4" id="a4" dir="ltr">'+head+'<div class="jswrap">'+meta+'</div><div class="acu"><div class="asec">'+tr('Checklist')+'</div><table class="itbl"><tbody>'+items+'</tbody></table></div><div class="acu"><div class="asec">'+tr('Parts used')+'</div><table class="itbl"><tbody>'+pt+'</tbody></table></div><div class="acu"><div class="asec">'+tr('Notes')+'</div><div>'+ph(l.notes)+'</div></div><div class="acu"><div class="asec">'+tr('Customer feedback')+'</div><div>'+tr('Rating')+': <b>'+(rt?tr(rt[0]):'-')+'</b></div><div>'+tr('Customer remarks')+': '+ph(t.custRemarks)+'</div></div>'+sigLines()+'</div>'}
+function jxWrap(h){return /[؀-ۿ]/.test(h)&&h.indexOf('<')<0?h.replace(/(.{28,40}?)\s+(?=[؀-ۿ])/g,'$1<br>'):h}
+function sheetHtml(t){if(t.visit)return visitHtml(t);
+ var l=L(t),te=techOf(t.tech)||{},a=assetOf(t.asset)||{},c=customers.find(function(x){return x.name===t.cust})||{},br=tkBranch(t),ad=c.addr||{};
+ var rtl=function(x){return '<span dir="rtl" class="jx-ar">'+x+'</span>'},v=function(x){return esc(x||'')};
+ var day=t.tsDone?isoOf(t.tsDone):tkDay(t),dm=day.split('-').reverse().join('-');
+ var city=(br&&br.city)||ad.city||String(a.site||'').split(',')[0]||'-';
+ var addr=(br&&br.address)||[ad.building,ad.street,ad.district,ad.city].filter(Boolean).join(', ')||a.site;
+ var warr=a.contract?'Contract '+a.contract+' / ضمن العقد':a.warrEnd&&a.warrEnd>=day?'Under warranty / داخل الضمان':'Out of warranty / خارج الضمان';
+ var fin=ST.indexOf(t.status)>=4,done=chkItems(t).filter(function(_,i){return l.chk[i]||fin});
+ var rt=RATE[t.rating],remarks=[t.custRemarks,rt?'Rating: '+rt[0]:''].filter(Boolean).join(' · ');
+ var cell=function(ar,en,val){return '<div class="jx-f"><div class="jx-l">'+rtl(ar)+'<span>'+en+'</span></div><div class="jx-v" dir="auto"><div>'+jxWrap(val||'')+'</div></div></div>'};
+ var left=cell('رقم أمر العمل','Job sheet No:','<b>'+v(t.id)+'</b>')+cell('رقم المنتج','Product No:',v(a.brand))+cell('الوصف','Description:',v(a.name))+cell('الرقم التسلسلي','Serial No:',v(a.serial))+cell('نوع البلاغ','Ticket type:',v(warr))+cell('إكسسوارات','Accessories:',v(t.accessories))+cell('تفاصيل الإصلاح','Repair details:',v([done.join(', '),l.notes].filter(Boolean).join(' · ')));
+ var right=cell('إسم العميل','Customer:','<b>'+v(t.cust)+'</b>')+cell('الفني','Technician:',v([te.name,te.badge].filter(Boolean).join(' · ')))+cell('العنوان','Address:',v(addr))+cell('رقم الجوال','Mobile:',v((br&&br.phone)||c.phone))+cell('شخص التواصل','Contact person:',v((br&&br.contact)||c.contact))+cell('الشكوى','Complaint:',v([t.title,t.desc].filter(Boolean).join('. ')))+cell('الملاحظات','Remarks:',v(remarks));
+ /* amounts appear once the work is finished: from the invoice if there is one, else from the standard labour rate and the parts used */
+ var iv=invoices.find(function(i){return i.wo===t.id}),lines=iv?iv.lines:null;
+ if(!lines){lines=fin?[{sku:'SV-001',d:t.title+', labour',q:t.dur,p:180}]:[];(t.parts||[]).forEach(function(e){var x=prodOfSku(e.sku);lines.push({sku:e.sku,d:x?x.r.name:e.sku,q:e.q,p:fin&&x?x.r.price:null})})}
+ var isSv=function(x){return /^SV-/.test(x.sku||'')||/labour/i.test(x.d||'')},priced=lines.length&&lines.every(function(x){return x.p!=null&&x.p!==''});
+ var rows=lines.map(function(x,i){var amt=priced?lineCalc(x).t:null;var code=x.sku||(parts.find(function(q){return q.name===x.d})||{}).sku||(isSv(x)?'SV-001':'');return '<tr><td class="c">'+(i+1)+'</td><td>'+v(code)+'</td><td class="c" dir="auto">'+v(x.d)+'</td><td class="c">'+v(String(x.q))+'</td><td class="r">'+(priced?money(+x.p):'')+'</td><td class="r">'+(priced?money(amt):'')+'</td></tr>'}).join('');
+ for(var n=lines.length;n<3;n++)rows+='<tr><td class="c">&nbsp;</td><td></td><td></td><td></td><td></td><td></td></tr>';
+ var k=priced?calc({lines:lines}):null,sum=function(f){return priced?money(lines.filter(f).reduce(function(z,x){return z+lineCalc(x).t},0)):''};
+ var tot=function(en,ar,val,strong){return '<tr'+(strong?' class="s"':'')+'><td class="jx-tl"><span>'+en+'</span>'+rtl(ar)+'</td><td class="r">'+val+'</td></tr>'};
+ var totals='<table class="jx-t jx-tot"><tbody>'+tot('Repair parts total','مجموع قيمة قطع الغيار',sum(function(x){return !isSv(x)}))+tot('Labour charge','أجور الإصلاح',sum(isSv))+tot('Total without VAT','إجمالي بدون ضريبة القيمة المضافة',k?money(k.sub):'')+tot('VAT 15%','ضريبة القيمة المضافة',k?money(k.vat):'')+tot('Total with VAT','الإجمالي مع ضريبة القيمة المضافة',k?money(k.total):'')+tot('Net amount','صافي المبلغ',k?money(k.total)+' SAR':'',1)+'</tbody></table>';
+ var th=function(ar,en){return '<th>'+rtl(ar)+'<span>'+en+'</span></th>'};
+ var logo=CO.logo?'<img src="'+CO.logo+'" alt="Company logo">':'<span class="jx-nologo">Logo</span>';
+ var head='<div class="jx-brand">'+logo+'<div><div class="jx-bar" dir="rtl">'+v(CO.nameAr||'[اسم الشركة]')+'</div><div class="jx-ben">'+v(CO.nameEn||'[Company name]')+'</div></div></div>'+
+  '<div class="jx-co"><div><div>'+v(CO.nameEn||'[Company name]')+'</div><div>Phone '+v(CO.phone||'[Phone]')+'</div><div>Maintenance Center</div><b>VAT # '+v(CO.vat||'[VAT number]')+'</b></div><div dir="rtl"><div>'+v(CO.nameAr||'[اسم الشركة]')+'</div><div>الهاتف <span dir="ltr">'+v(CO.phone||'[Phone]')+'</span></div><div>مركز الصيانة</div><b>الرقم الضريبي # <span dir="ltr">'+v(CO.vat||'[VAT number]')+'</span></b></div></div>';
+ var bar='<table class="jx-t jx-bar4"><tbody><tr><td><span>Date</span>'+rtl('التاريخ')+'</td><td class="c">'+dm+'</td><td class="c">JOB SHEET / '+rtl('أمر عمل')+'<div class="jx-small">'+v(jobTypeName(t))+'</div></td><td class="c" dir="auto">'+v(city)+'</td></tr></tbody></table>';
+ var terms='<div class="jx-terms"><div class="jx-th"><u>Terms &amp; Conditions:</u><u dir="rtl">الشروط والأحكام:</u></div><div class="jx-2"><p>I agree to the terms and conditions below.</p><p dir="rtl">أوافق على الشروط والأحكام المذكورة أدناه.</p></div><div class="jx-2"><p>Any item not collected within 3 months of job completion may be disposed of by the company in a suitable way without further reference to the customer. After that the customer has no claim against the company.</p><p dir="rtl">أي جهاز لا يتم استلامه خلال ثلاثة أشهر من<br>إنجاز العمل يحق للشركة التصرف فيه بالطريقة<br>المناسبة دون الرجوع إلى العميل، ولا يحق له<br>بعد ذلك مطالبة الشركة.</p></div></div>';
+ var ln=function(en,val){return '<div class="jx-sl"><span>'+en+':</span><i dir="auto">'+(val||'')+'</i></div>'};
+ var sign='<div class="jx-sign"><div>'+ln('Customer name','')+rtl('توقيع العميل:')+ln('Customer signature','')+'</div><div class="jx-mid">'+rtl('استلمت الجهاز ويعمل بحالة جيدة')+'<span>Received the unit in good working condition</span></div><div>'+ln('Technician name',v(te.name))+rtl('توقيع الفني:')+ln('Technician signature','')+'</div></div>';
+ return '<div class="a4 jx" id="a4" dir="ltr">'+head+bar+'<div class="jx-info"><div>'+left+'</div><div>'+right+'</div></div><table class="jx-t jx-items"><thead><tr>'+th('الرقم','Sr No.')+th('رقم القطعة','Part code')+th('الوصف','Part description')+th('الكمية','Qty.')+th('سعر الوحدة','Unit price')+th('المبلغ','Amount')+'</tr></thead><tbody>'+rows+'</tbody></table>'+totals+terms+sign+'</div>'}
 function visitHtml(t){var tr=bi,v=t.visit||{},te=techOf(t.tech)||{},a=assetOf(t.asset)||{},ph=function(x){return esc(x||'-')};
  var m=Object.keys(v.machine||{}).map(function(k){return '<tr><td>'+esc(k)+'</td><td>'+ph(v.machine[k])+'</td></tr>'}).join('');
  var pn=(v.partsNeeded||[]).map(function(p){var x=prodOfSku(p.sku);return esc(p.name||(x?x.r.name:p.sku))+' × '+p.q+(p.action?' — '+tr(p.action==='repair'?'Repair':'Replace'):'')}).join('<br>')||'-';
