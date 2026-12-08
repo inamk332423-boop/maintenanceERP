@@ -60,3 +60,15 @@ Alert kinds: `assigned`, `changed`, `removed`, `parts`. `pri` is `urgent` or `hi
 ## Installation jobs
 
 `Job.type` can be `Installation`. Such a job has `prep: { parts: [{ name, qty, sku? }], tools: [string] }`. The app saves the ticked items in `work.prepChk` (strings `p:<part name>` and `t:<tool name>`) through the normal work-save call; travel cannot start until all are ticked.
+
+## Help and experts
+
+- `GET /technician/library?q=` searches the knowledge base: `[{ id, title, cat, body }]`.
+- `GET /technician/help` the technician's questions with expert replies.
+- `POST /technician/help` body `{ topic, message, jobId?, urgent, photo? }`. When `urgent` is true the server must push to the expert with the highest priority (an alarm channel that rings until opened) and keep it ringing until the request is opened.
+
+## Violations and fines
+
+- `GET /technician/violations` returns the driver's fines: `{ id, at, plate, type, amount, ref?, note?, how: 'switch'|'log'|'owner'|'manual', status: 'open'|'deducted'|'disputed'|'waived', ack?, dispute? }`.
+- `POST /technician/violations/{id}/respond` body `{ agree, reason? }`. `agree: false` needs a reason and marks the fine disputed for the office.
+- The server chooses the driver from the driver switch records at the violation time (`at`).

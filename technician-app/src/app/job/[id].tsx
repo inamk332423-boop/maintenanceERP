@@ -222,6 +222,7 @@ export default function JobScreen() {
         </Card>
 
         <Card><Stepper at={stepAt} t={t} /></Card>
+        {!w.done ? <Btn icon="help-buoy" title={t('Ask an expert about this job')} onPress={() => router.push({ pathname: '/help', params: { job: job.id } })} /> : null}
         {job.prep && !w.done ? (
           <Card stripe={prepLeft ? C.warn : C.ok}>
             <Row between><H2>{t('Before you leave')}</H2><Pill text={prepLeft ? `${prepLeft} ${t('left to check')}` : t('Everything is ready')} tone={prepLeft ? 'warn' : 'ok'} /></Row>

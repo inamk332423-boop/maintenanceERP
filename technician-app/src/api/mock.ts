@@ -1,7 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { demoTranslate } from './translate-demo';
 import type {
-  Api, AlertItem, Attendance, CatalogItem, DriveState, DriveSwap, Expense, Job, PettyCash, PettyRequest, JobWork, PunchResult, Session, StockRequest, SupplierDraft, VanItem,
+  Api, AlertItem, Attendance, CatalogItem, DriveState, DriveSwap, HelpRequest, LibraryItem, Violation, Expense, Job, PettyCash, PettyRequest, JobWork, PunchResult, Session, StockRequest, SupplierDraft, VanItem,
 } from './types';
 
 /**
@@ -18,10 +18,12 @@ type Db = {
   petty: PettyRequest[];
   loan: { bal: number; inst: number };
   adv: { bal: number; inst: number };
+  help: HelpRequest[];
+  vio: Violation[];
   n: number;
 };
 
-const KEY = 'sp-mock-db-v7';
+const KEY = 'sp-mock-db-v9';
 const USERS: Record<string, { pw: string; s: Omit<Session, 'token'> }> = {
   ahmed: { pw: 'Tech@123', s: { techId: 't1', badge: 'TB-1041', mobile: '+966 50 111 2041', name: 'Ahmed Al-Harbi', nameAr: 'أحمد الحربي', vehicle: { plate: 'JED 4821', name: 'Toyota Hilux' } } },
   faisal: { pw: 'Tech@123', s: { techId: 't2', badge: 'TB-1042', mobile: '+966 50 111 2042', name: 'Faisal Qureshi', nameAr: 'فيصل قريشي', vehicle: { plate: 'RYD 7305', name: 'Nissan Urvan' } } },
@@ -132,6 +134,11 @@ function seed(techId: string): Db {
     petty: [{ id: 'PC-0001', at: Date.now() - 2 * 864e5, kind: 'request', amount: 500, reason: 'Fuel and materials', status: 'paid', paidAmt: 500 }],
     loan: { bal: techId === 't4' ? 3000 : 0, inst: techId === 't4' ? 500 : 0 },
     adv: { bal: 0, inst: 0 },
+    help: [],
+    vio: techId === 't1' || techId === 't2' ? [
+      { id: 'VIO-0001', at: Date.now() - 2 * 864e5, plate: 'JED 4821', type: 'Speeding', amount: 300, ref: 'NJM-884201', note: 'Speed camera, King Road', how: 'switch', status: 'open' },
+      { id: 'VIO-0002', at: Date.now() - 9 * 864e5, plate: 'JED 4821', type: 'Parking', amount: 100, ref: 'MRR-55120', how: 'log', status: 'deducted' },
+    ] : [],
     n: 100,
   };
 }
@@ -155,6 +162,15 @@ const nextId = (d: Db, p: string) => p + '-' + String(d.n++).padStart(4, '0');
 function pushAlert(d: Db, a: Omit<AlertItem, 'id' | 'at' | 'read' | 'ack'>) {
   d.alerts.unshift({ ...a, id: nextId(d, 'N'), at: Date.now(), read: false, ack: false });
 }
+
+const LIB: LibraryItem[] = [
+  { id: 'KB-1', title: 'Chiller trips on high pressure: what to check', cat: 'Troubleshooting', body: '1. Check the condenser water flow and the strainer.\n2. Check the condenser coil or tower for dirt.\n3. Read the discharge pressure and compare with the nameplate.\n4. Check the high pressure switch setting.' },
+  { id: 'KB-2', title: 'Split AC not cooling: quick checks', cat: 'Troubleshooting', body: '1. Check the filter and the indoor coil.\n2. Check the run capacitor and the contactor.\n3. Measure suction pressure and superheat.\n4. Look for a refrigerant leak with the detector.' },
+  { id: 'KB-3', title: 'Installing a split unit: vacuum and leak test', cat: 'Installation', body: '1. Flare and torque the joints.\n2. Pressure test with nitrogen for 15 minutes.\n3. Pull a vacuum to 500 microns and hold for 10 minutes.\n4. Open the service valves and check for leaks.' },
+  { id: 'KB-4', title: 'Compressor contactor chattering or burnt', cat: 'Electrical', body: 'Check coil voltage, loose wires and the low voltage supply. Replace the contactor if the contacts are pitted, and check the compressor amps.' },
+  { id: 'KB-5', title: 'Cold room does not reach set temperature', cat: 'Troubleshooting', body: '1. Check evaporator fan motors and the defrost heater.\n2. Check the door gasket.\n3. Check the thermostat and probe.\n4. Check refrigerant charge and the filter dryer.' },
+  { id: 'KB-6', title: 'Working at height and electrical safety', cat: 'Safety', body: 'Isolate and lock out the supply, test before touching, use a ladder with a second person, and wear gloves and goggles.' },
+];
 
 /** The shared car state: both drivers of a car see the same switches, so it is kept apart from each technician's own data. */
 type CarDb = { cars: Record<string, { crew: string[]; driver0: string; swaps: DriveSwap[] }> };
@@ -229,6 +245,24 @@ export const mockApi: Api = {
   async ackAlert(id) { const d = await load(); const a = d.alerts.find((x) => x.id === id); if (a) { a.ack = true; a.read = true; } await save(); },
   async readAlerts() { const d = await load(); d.alerts.forEach((a) => (a.read = true)); await save(); },
   async attendance() { const d = await load(); return clone(d.att); },
+  async violations() { const d = await load(); return clone(d.vio); },
+  async respondViolation(id, agree, reason) {
+    const d = await load(); const v = d.vio.find((x) => x.id === id);
+    if (v && v.status === 'open') { if (agree) v.ack = true; else { v.status = 'disputed'; v.dispute = reason || ''; } }
+    await save(); return clone(d.vio);
+  },
+  async library(q) { const w = q.toLowerCase().split(/\s+/).filter(Boolean); return LIB.filter((a) => !w.length || w.every((x) => (a.title + ' ' + a.cat + ' ' + a.body).toLowerCase().includes(x))); },
+  async helpRequests() {
+    const d = await load();
+    // demo: the expert answers an open request after a short while
+    d.help.forEach((r) => { if (r.status === 'open' && Date.now() - r.at > 20000) { r.status = 'answered'; r.replies.push({ at: Date.now(), by: 'Expert (demo)', text: 'Check the contactor coil voltage first, then the run capacitor. Send a photo of the nameplate if it is still not working.' }); } });
+    await save(); return clone(d.help);
+  },
+  async askHelp(r) {
+    const d = await load();
+    const h: HelpRequest = { id: nextId(d, 'HP'), at: Date.now(), topic: r.topic, message: r.message, jobId: r.jobId, urgent: r.urgent, photo: r.photo, status: 'open', replies: [] };
+    d.help.unshift(h); await save(); return clone(h);
+  },
   async drive() { const c = await loadCars(); return session ? driveOf(c, session.techId) : null; },
   async requestDrive() {
     const c = await loadCars(); const me = session!.techId, st = driveOf(c, me); if (!st) throw new Error('This car has no second driver.');

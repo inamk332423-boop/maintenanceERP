@@ -228,3 +228,15 @@ The invoice is no longer drafted automatically when the technician finishes; it 
 ## Driver switch (two drivers, one car)
 
 When two team members share a car (for example on the way to Riyadh), the second driver taps **Request to drive** (Switch driver in the technician app; the vehicle card on the phone view in the web admin). The driver at the wheel gets the request and taps **Approve and hand over**, with an optional odometer reading; the phone also records the place if location is allowed. The exact switch time (to the second) is kept. In the office, **Vehicles, Driver switches** lists every switch and answers "who was driving at this time?" for a vehicle, date and time, with a button to create the penalty for that driver. Data is kept in this browser (web) or on the phone (app demo); the full build keeps it on the server (`/technician/drive` endpoints in `technician-app/docs/API.md`).
+
+## Replaced parts report
+
+**Reports, Parts replaced** (web admin) lists every part fitted on jobs for the last 30 or 90 days, 12 months or all time: quantity, jobs, cost, and the period before. Parts are flagged **High use** (at least twice the average), **Rising** (50% more than the period before) or **Repeats on one machine**. A second table shows the same part replaced again on the same machine, and a third breaks usage down by technician, machine model or customer. Download CSV is included. In the technician app, **More, Parts I replaced** shows the technician's own parts with the same High use and Repeats flags.
+
+## Help and experts
+
+Technicians can search a **library** (the knowledge base) and **ask an expert**. In the technician app: More, **Help and experts**, or **Ask an expert about this job** on a job sheet; the web phone view has a **Help and experts** card. A request carries the topic, the job and the message, and can be marked **Urgent**. Experts answer in the admin under **Knowledge, Technician help**. An urgent request shows a red banner and sounds a repeating tone for office users until someone opens it. In the full build the same urgent request sends a high-priority push to the expert's phone (`/technician/help` in `technician-app/docs/API.md`). In the demo the expert's answer comes after about 20 seconds.
+
+## Violations and fines
+
+**Vehicles, Violations and fines** (web admin): record a traffic fine with the vehicle, date, time, type, amount and ticket number. The driver at that exact time is found from the driver switch record (then the vehicle log, then the vehicle's regular driver) and can be changed by the office. The driver sees the fine in the technician app (**More, Violations and fines**) or the web phone view and can agree (**I was driving**) or dispute it (**I was not driving**, with a reason). The office then **deducts it from the salary** (creates a penalty linked to the fine) or **waives** it. From **Driver switches**, **Record a violation for** fills in the vehicle and time.

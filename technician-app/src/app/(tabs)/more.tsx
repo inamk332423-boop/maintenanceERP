@@ -39,6 +39,10 @@ export default function Profile() {
       <Card style={{ paddingVertical: 4 }}>
         <Item icon="time" label={t('Attendance')} onPress={() => router.push('/attendance')} />
         <View style={{ height: 1, backgroundColor: C.line }} />
+        <Item icon="alert-circle" label={t('Violations and fines')} onPress={() => router.push('/violations')} tone="#B42318" />
+        <View style={{ height: 1, backgroundColor: C.line }} />
+        <Item icon="help-buoy" label={t('Help and experts')} onPress={() => router.push('/help')} tone="#B42318" />
+        <View style={{ height: 1, backgroundColor: C.line }} />
         <Item icon="car" label={t('Switch driver')} onPress={() => router.push('/drive')} tone="#B54708" />
         <View style={{ height: 1, backgroundColor: C.line }} />
         <Item icon="id-card" label={t('My documents')} onPress={() => router.push('/documents')} tone="#245BC4" />
@@ -48,6 +52,8 @@ export default function Profile() {
         <Item icon="list" label={t('Spare part list')} onPress={() => router.push('/spare-parts')} />
         <View style={{ height: 1, backgroundColor: C.line }} />
         <Item icon="document-text" label={t('Reports')} onPress={() => router.push('/reports')} tone="#245BC4" />
+        <View style={{ height: 1, backgroundColor: C.line }} />
+        <Item icon="cube" label={t('Parts I replaced')} onPress={() => router.push('/parts-used')} tone="#B54708" />
         <View style={{ height: 1, backgroundColor: C.line }} />
         <Item icon="receipt" label={t('Expense claim')} onPress={() => router.push('/expense')} tone="#B45309" />
         <View style={{ height: 1, backgroundColor: C.line }} />

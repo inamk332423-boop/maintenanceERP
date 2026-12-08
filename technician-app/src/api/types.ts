@@ -85,6 +85,11 @@ export type AlertItem = { id: string; kind: AlertKind; jobId?: string; title: st
 export type Session2 = { kind: 'in' | 'out'; at: number; km: number; photo: string };
 export type DutySession = { in: Session2; out?: Session2 };
 export type Attendance = { sessions: DutySession[]; lastKm: number; lastOutKm: number | null; allowKm: number; history: { date: string; in?: string; out?: string; km?: number }[] };
+/** A traffic fine found against the vehicle and given to the driver who was at the wheel at that exact time. */
+export type Violation = { id: string; at: number; plate: string; type: string; amount: number; ref?: string; note?: string; how: 'switch' | 'log' | 'owner' | 'manual'; status: 'open' | 'deducted' | 'disputed' | 'waived'; ack?: boolean; dispute?: string };
+export type HelpReply = { at: number; by: string; text: string };
+export type HelpRequest = { id: string; at: number; topic: string; message: string; jobId?: string; urgent: boolean; photo?: string; status: 'open' | 'answered'; replies: HelpReply[] };
+export type LibraryItem = { id: string; title: string; cat: string; body: string };
 export type DriveSwap = { id: string; plate: string; from: string; to: string; fromName: string; toName: string; reqAt: number; at?: number; status: 'requested' | 'approved' | 'declined' | 'cancelled'; odo?: number; lat?: number; lng?: number };
 /** Two drivers share one car. The second asks to drive, the first approves; the exact time of every switch is kept for fines. */
 export type DriveState = { plate: string; meId: string; currentId: string; currentName: string; since?: number; crew: { id: string; name: string }[]; pending: DriveSwap | null; swaps: DriveSwap[] };
@@ -129,6 +134,13 @@ export interface Api {
   readAlerts(): Promise<void>;
   attendance(): Promise<Attendance>;
   punch(kind: 'in' | 'out', km: number, photo: string): Promise<PunchResult>;
+  violations(): Promise<Violation[]>;
+  /** agree (ack) or say you were not driving (dispute, with the reason) */
+  respondViolation(id: string, agree: boolean, reason?: string): Promise<Violation[]>;
+  library(q: string): Promise<LibraryItem[]>;
+  helpRequests(): Promise<HelpRequest[]>;
+  /** An urgent request alarms the expert: the server sends a high-priority push that rings until the expert opens it. */
+  askHelp(r: { topic: string; message: string; jobId?: string; urgent: boolean; photo?: string }): Promise<HelpRequest>;
   drive(): Promise<DriveState | null>;
   requestDrive(): Promise<DriveState>;
   respondDrive(id: string, approve: boolean, odo?: number, loc?: { lat: number; lng: number }): Promise<DriveState>;
