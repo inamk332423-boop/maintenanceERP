@@ -88,3 +88,7 @@ Alerts reach the phone while the app is open, and as a system notification once 
 ## Installation jobs: "Before you leave" list
 
 A job of type **Installation** carries `prep`: the required parts and tools. On the job screen, before travel starts, the technician ticks every part and tool (parts with a stock number also show how many are in the van, with a shortcut to request missing parts). **Start travel** stays blocked until the whole list is ticked, so nothing is forgotten on the way to the site. The ticks are saved on the job (`work.prepChk`). Demo job: JS013 for Ahmed. The web admin does not yet let the office write the parts and tools list when it creates the job (the list comes from the job's `prep` field).
+
+## Add expense: photo first, PDF, invoice reading, supplier creation
+
+**Add expense** now starts with the camera: the technician photographs the original invoice (camera only). The photo is turned into a **PDF** (one page per photo, `src/invoice-pdf.ts`) and sent to `readInvoice` to read the supplier name, VAT number, invoice number, date, net, VAT, total and a category. The amount, VAT and category are filled in and the technician checks them. If the supplier's VAT number is not known, a **new supplier is created** from the invoice when the claim is sent; a known supplier is matched by VAT number. In the demo, `readInvoice` returns sample invoices; the real reading is done on the server (`POST /technician/expenses/read`, see `docs/API.md`). The web phone view's expense form is unchanged.

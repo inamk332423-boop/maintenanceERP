@@ -1,7 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { demoTranslate } from './translate-demo';
 import type {
-  Api, AlertItem, Attendance, CatalogItem, DriveState, DriveSwap, HelpRequest, LibraryItem, Violation, Expense, Job, PettyCash, PettyRequest, JobWork, PunchResult, Session, StockRequest, SupplierDraft, VanItem,
+  Api, AlertItem, Attendance, CatalogItem, DriveState, DriveSwap, HelpRequest, InvoiceRead, LibraryItem, Violation, Expense, Job, PettyCash, PettyRequest, JobWork, PunchResult, Session, StockRequest, SupplierDraft, VanItem,
 } from './types';
 
 /**
@@ -245,6 +245,15 @@ export const mockApi: Api = {
   async ackAlert(id) { const d = await load(); const a = d.alerts.find((x) => x.id === id); if (a) { a.ack = true; a.read = true; } await save(); },
   async readAlerts() { const d = await load(); d.alerts.forEach((a) => (a.read = true)); await save(); },
   async attendance() { const d = await load(); return clone(d.att); },
+  async readInvoice(photos) {
+    await wait(1200); // demo: a real server reads the photo. These are sample invoices.
+    const S: InvoiceRead[] = [
+      { supplier: { name: 'Aldrees Petroleum and Transport Services', nameAr: 'الدريس للبترول والنقل', vat: '300112233400003', cr: '1010000001', city: 'Jeddah', phone: '+966 12 600 0001' }, invoiceNo: 'ALD-77419', date: new Date().toISOString().slice(0, 10), net: 80, vat: 12, total: 92, cat: 'Fuel', known: true, supplierId: 'V-001' },
+      { supplier: { name: 'Al Baik Food Systems', nameAr: 'البيك', vat: '300098765400003', cr: '4030000022', city: 'Jeddah', phone: '+966 12 600 0022' }, invoiceNo: 'BK-208815', date: new Date().toISOString().slice(0, 10), net: 43.48, vat: 6.52, total: 50, cat: 'Food', known: false },
+      { supplier: { name: 'Jarir Tools and Hardware', nameAr: 'جرير للأدوات', vat: '300055544400003', cr: '1010000333', city: 'Riyadh', phone: '+966 11 600 0333' }, invoiceNo: 'JT-55120', date: new Date().toISOString().slice(0, 10), net: 217.39, vat: 32.61, total: 250, cat: 'Tools and materials', known: false },
+    ];
+    return clone(S[(photos.join('').length + photos.length) % S.length]);
+  },
   async violations() { const d = await load(); return clone(d.vio); },
   async respondViolation(id, agree, reason) {
     const d = await load(); const v = d.vio.find((x) => x.id === id);

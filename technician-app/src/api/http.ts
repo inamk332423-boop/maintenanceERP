@@ -43,6 +43,7 @@ export function createHttpApi(base: string): Api {
     readAlerts: () => req('POST', '/technician/alerts/read'),
     attendance: () => req('GET', '/technician/attendance'),
     punch: (kind, km, photo) => req('POST', '/technician/attendance/punch', { kind, km, photo }),
+    readInvoice: (photos) => req('POST', '/technician/expenses/read', { photos }),
     violations: () => req('GET', '/technician/violations'),
     respondViolation: (id, agree, reason) => req('POST', `/technician/violations/${id}/respond`, { agree, reason }),
     library: (q) => req('GET', `/technician/library?q=${encodeURIComponent(q)}`),

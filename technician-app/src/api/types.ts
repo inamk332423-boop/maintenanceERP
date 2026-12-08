@@ -95,7 +95,9 @@ export type DriveSwap = { id: string; plate: string; from: string; to: string; f
 export type DriveState = { plate: string; meId: string; currentId: string; currentName: string; since?: number; crew: { id: string; name: string }[]; pending: DriveSwap | null; swaps: DriveSwap[] };
 export type PunchResult = { attendance: Attendance; offDutyKm: number; misuseKm: number };
 
-export type Expense = { id: string; at: number; cat: string; amount: number; novat: boolean; note?: string; photo: string; attachments?: string[]; jobId?: string; source?: 'petty' | 'own'; settlementId?: string; status: 'pending' | 'approved' | 'rejected' | 'paid' };
+/** What was read from the photo of the original invoice. The server reads it (OCR and AI); the technician checks it. */
+export type InvoiceRead = { supplier: { name: string; nameAr: string; vat: string; cr: string; city: string; phone: string }; invoiceNo: string; date: string; net: number; vat: number; total: number; cat: string; /** the supplier already exists, matched by VAT number */ known: boolean; supplierId?: string };
+export type Expense = { id: string; at: number; cat: string; amount: number; novat: boolean; note?: string; photo: string; attachments?: string[]; /** the invoice photo converted to a PDF */ pdf?: string; invoiceNo?: string; invoiceDate?: string; supplierName?: string; supplierVat?: string; supplierId?: string; jobId?: string; source?: 'petty' | 'own'; settlementId?: string; status: 'pending' | 'approved' | 'rejected' | 'paid' };
 export type Lang3 = 'en' | 'ar' | 'ur';
 
 export type PettyKind = 'request' | 'advance' | 'loan';
@@ -134,6 +136,7 @@ export interface Api {
   readAlerts(): Promise<void>;
   attendance(): Promise<Attendance>;
   punch(kind: 'in' | 'out', km: number, photo: string): Promise<PunchResult>;
+  readInvoice(photos: string[]): Promise<InvoiceRead>;
   violations(): Promise<Violation[]>;
   /** agree (ack) or say you were not driving (dispute, with the reason) */
   respondViolation(id: string, agree: boolean, reason?: string): Promise<Violation[]>;

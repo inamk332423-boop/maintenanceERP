@@ -72,3 +72,9 @@ Alert kinds: `assigned`, `changed`, `removed`, `parts`. `pri` is `urgent` or `hi
 - `GET /technician/violations` returns the driver's fines: `{ id, at, plate, type, amount, ref?, note?, how: 'switch'|'log'|'owner'|'manual', status: 'open'|'deducted'|'disputed'|'waived', ack?, dispute? }`.
 - `POST /technician/violations/{id}/respond` body `{ agree, reason? }`. `agree: false` needs a reason and marks the fine disputed for the office.
 - The server chooses the driver from the driver switch records at the violation time (`at`).
+
+## Reading an expense invoice
+
+- `POST /technician/expenses/read` body `{ photos: [dataUri] }` returns `{ supplier: { name, nameAr, vat, cr, city, phone }, invoiceNo, date, net, vat, total, cat, known, supplierId? }`. The server reads the photo (OCR plus AI), checks the 15-digit VAT number, and sets `known` when a supplier with the same VAT number exists.
+- `POST /technician/expenses` also accepts `pdf`, `invoiceNo`, `invoiceDate`, `supplierName`, `supplierVat`, `supplierId`.
+- When `known` is false the app then calls `POST` supplier (`submitSupplier`) with the details read from the invoice. The office approves the new supplier.
