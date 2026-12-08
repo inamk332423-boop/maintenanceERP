@@ -210,3 +210,21 @@ Records stay after a page reload. They are saved in this browser only (IndexedDB
 
 - **Edit invoice:** an issued invoice with no payment can be reopened for editing. Its accounting entry is reversed and it is issued again after the changes (logged with a revision number).
 - **Integrations** (Settings, admin only): connect ServicePro to SAP, Oracle, Dynamics, Odoo, accounting software or any REST system. Choose what to send or receive (customers, items, invoices, payments, expenses); records are mapped to SAP and Oracle field names. Also CSV/JSON export and customer/item import. Browsers may block calls to other sites, so production links run server-side.
+
+## Client POs (supplier portals)
+
+**Sales, Client POs** takes purchase orders from a client's supplier portal (Oracle Fusion Supplier Portal, Zycus or another). Add the portal with your supplier ID, import the PO list (CSV or JSON file, pasted rows, or an API fetch when the client gives you an API user), then create a job from each PO. When the invoice is issued, **Package PDF** bundles the PO, the invoice and the technician report as a ZIP to upload in the portal, or **Submit** posts them to the portal API. The API link depends on the client enabling it; browsers may block it, so the file and package route always works.
+
+### Job to invoice workflow
+
+1. A job sheet is created and a technician fixes the issue and sends the report.
+2. The office closes the job sheet (completion). A **quotation is created automatically** from the job (labour, parts, visit findings) and goes to the administrator for approval.
+3. When the administrator approves it, it is **sent to the customer automatically** (recorded on the quotation; real e-mail delivery needs the server build).
+4. The client's PO arrives from their portal (**Sales, Client POs**). Link it to the quotation and **Approve PO**: the quotation is accepted, a sales order is made and a **draft invoice** is created with the PO number printed on it.
+5. Review the invoice, then issue it (ZATCA). **Package PDF** or **Submit** sends the PO, invoice and technician report back to the client portal.
+
+The invoice is no longer drafted automatically when the technician finishes; it comes after the PO is approved.
+
+## Driver switch (two drivers, one car)
+
+When two team members share a car (for example on the way to Riyadh), the second driver taps **Request to drive** (Switch driver in the technician app; the vehicle card on the phone view in the web admin). The driver at the wheel gets the request and taps **Approve and hand over**, with an optional odometer reading; the phone also records the place if location is allowed. The exact switch time (to the second) is kept. In the office, **Vehicles, Driver switches** lists every switch and answers "who was driving at this time?" for a vehicle, date and time, with a button to create the penalty for that driver. Data is kept in this browser (web) or on the phone (app demo); the full build keeps it on the server (`/technician/drive` endpoints in `technician-app/docs/API.md`).

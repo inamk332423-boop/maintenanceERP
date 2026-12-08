@@ -49,3 +49,10 @@ Alert kinds: `assigned`, `changed`, `removed`, `parts`. `pri` is `urgent` or `hi
 - `POST /technician/petty-cash/requests` with `{ kind: 'request' | 'advance' | 'loan', amount, reason, jobId?, months? }`.
 - `POST /technician/petty-cash/weekly-invoices` sends this week's petty cash expenses to the office. Expenses now carry `source` (`petty` or `own`) and `settlementId`.
 - Visit report `visit` also carries `verdict` (`repair` or `replace`), and each `partsNeeded` entry carries `name`, `no` (the part number on the machine) and `action` (`repair` or `replace`). Job `machineParts` are the parts of the machine's model.
+
+## Driver switch (two drivers in one car)
+
+- `GET /technician/drive` returns `{ plate, meId, currentId, currentName, since, crew[], pending, swaps[] }`, or `null` when the car has no second driver.
+- `POST /technician/drive/request` the second driver asks to drive.
+- `POST /technician/drive/{id}/respond` body `{ approve, odo?, lat?, lng? }`, only the driver at the wheel. The server sets the switch time (`at`); never trust the phone clock.
+- `POST /technician/drive/{id}/cancel` the requester withdraws.

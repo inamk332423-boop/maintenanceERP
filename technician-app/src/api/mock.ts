@@ -1,7 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { demoTranslate } from './translate-demo';
 import type {
-  Api, AlertItem, Attendance, CatalogItem, Expense, Job, PettyCash, PettyRequest, JobWork, PunchResult, Session, StockRequest, SupplierDraft, VanItem,
+  Api, AlertItem, Attendance, CatalogItem, DriveState, DriveSwap, Expense, Job, PettyCash, PettyRequest, JobWork, PunchResult, Session, StockRequest, SupplierDraft, VanItem,
 } from './types';
 
 /**
@@ -152,6 +152,26 @@ function pushAlert(d: Db, a: Omit<AlertItem, 'id' | 'at' | 'read' | 'ack'>) {
   d.alerts.unshift({ ...a, id: nextId(d, 'N'), at: Date.now(), read: false, ack: false });
 }
 
+/** The shared car state: both drivers of a car see the same switches, so it is kept apart from each technician's own data. */
+type CarDb = { cars: Record<string, { crew: string[]; driver0: string; swaps: DriveSwap[] }> };
+const CARKEY = 'sp-mock-cars-v1';
+const nameOf = (id: string) => Object.values(USERS).find((u) => u.s.techId === id)?.s.name ?? id;
+async function loadCars(): Promise<CarDb> {
+  const raw = await AsyncStorage.getItem(CARKEY);
+  return raw ? (JSON.parse(raw) as CarDb) : { cars: { 'JED 4821': { crew: ['t1', 't2'], driver0: 't1', swaps: [] }, 'JED 2290': { crew: ['t3', 't4'], driver0: 't3', swaps: [] } } };
+}
+const saveCars = (c: CarDb) => AsyncStorage.setItem(CARKEY, JSON.stringify(c));
+function driveOf(c: CarDb, techId: string): DriveState | null {
+  const plate = Object.keys(c.cars).find((p) => c.cars[p].crew.includes(techId));
+  if (!plate) return null;
+  const car = c.cars[plate], done = car.swaps.filter((s) => s.status === 'approved').sort((a, b) => (a.at ?? 0) - (b.at ?? 0));
+  const currentId = done.length ? done[done.length - 1].to : car.driver0;
+  return {
+    plate, meId: techId, currentId, currentName: nameOf(currentId), since: done.length ? done[done.length - 1].at : undefined,
+    crew: car.crew.map((id) => ({ id, name: nameOf(id) })), pending: car.swaps.find((s) => s.status === 'requested') ?? null, swaps: car.swaps.slice().reverse(),
+  };
+}
+
 export const mockApi: Api = {
   restore(s) { session = s; db = null; },
   async login(username, password) {
@@ -205,6 +225,23 @@ export const mockApi: Api = {
   async ackAlert(id) { const d = await load(); const a = d.alerts.find((x) => x.id === id); if (a) { a.ack = true; a.read = true; } await save(); },
   async readAlerts() { const d = await load(); d.alerts.forEach((a) => (a.read = true)); await save(); },
   async attendance() { const d = await load(); return clone(d.att); },
+  async drive() { const c = await loadCars(); return session ? driveOf(c, session.techId) : null; },
+  async requestDrive() {
+    const c = await loadCars(); const me = session!.techId, st = driveOf(c, me); if (!st) throw new Error('This car has no second driver.');
+    if (st.currentId === me) throw new Error('You are already driving.'); if (st.pending) throw new Error('A request is already waiting.');
+    c.cars[st.plate].swaps.push({ id: 'DS-' + Date.now().toString(36), plate: st.plate, from: st.currentId, to: me, fromName: nameOf(st.currentId), toName: nameOf(me), reqAt: Date.now(), status: 'requested' });
+    await saveCars(c); return driveOf(c, me)!;
+  },
+  async respondDrive(id, approve, odo, loc) {
+    const c = await loadCars(); const me = session!.techId; const st = driveOf(c, me)!; const s = c.cars[st.plate].swaps.find((x) => x.id === id);
+    if (!s || s.status !== 'requested' || s.from !== me) throw new Error('Only the driver at the wheel can answer.');
+    s.status = approve ? 'approved' : 'declined'; s.at = Date.now(); if (approve) { if (odo) s.odo = odo; if (loc) { s.lat = loc.lat; s.lng = loc.lng; } }
+    await saveCars(c); return driveOf(c, me)!;
+  },
+  async cancelDrive(id) {
+    const c = await loadCars(); const me = session!.techId; const st = driveOf(c, me)!; const s = c.cars[st.plate].swaps.find((x) => x.id === id);
+    if (s && s.status === 'requested') s.status = 'cancelled'; await saveCars(c); return driveOf(c, me)!;
+  },
   async punch(kind, km, photo) {
     const d = await load(); const a = d.att;
     if (km < a.lastKm) throw new Error('The reading is lower than the last one. Check the number.');

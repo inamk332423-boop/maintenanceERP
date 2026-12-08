@@ -81,6 +81,9 @@ export type AlertItem = { id: string; kind: AlertKind; jobId?: string; title: st
 export type Session2 = { kind: 'in' | 'out'; at: number; km: number; photo: string };
 export type DutySession = { in: Session2; out?: Session2 };
 export type Attendance = { sessions: DutySession[]; lastKm: number; lastOutKm: number | null; allowKm: number; history: { date: string; in?: string; out?: string; km?: number }[] };
+export type DriveSwap = { id: string; plate: string; from: string; to: string; fromName: string; toName: string; reqAt: number; at?: number; status: 'requested' | 'approved' | 'declined' | 'cancelled'; odo?: number; lat?: number; lng?: number };
+/** Two drivers share one car. The second asks to drive, the first approves; the exact time of every switch is kept for fines. */
+export type DriveState = { plate: string; meId: string; currentId: string; currentName: string; since?: number; crew: { id: string; name: string }[]; pending: DriveSwap | null; swaps: DriveSwap[] };
 export type PunchResult = { attendance: Attendance; offDutyKm: number; misuseKm: number };
 
 export type Expense = { id: string; at: number; cat: string; amount: number; novat: boolean; note?: string; photo: string; attachments?: string[]; jobId?: string; source?: 'petty' | 'own'; settlementId?: string; status: 'pending' | 'approved' | 'rejected' | 'paid' };
@@ -122,6 +125,10 @@ export interface Api {
   readAlerts(): Promise<void>;
   attendance(): Promise<Attendance>;
   punch(kind: 'in' | 'out', km: number, photo: string): Promise<PunchResult>;
+  drive(): Promise<DriveState | null>;
+  requestDrive(): Promise<DriveState>;
+  respondDrive(id: string, approve: boolean, odo?: number, loc?: { lat: number; lng: number }): Promise<DriveState>;
+  cancelDrive(id: string): Promise<DriveState>;
   expenses(): Promise<Expense[]>;
   submitExpense(e: Omit<Expense, 'id' | 'at' | 'status'>): Promise<Expense>;
   submitSupplier(s: SupplierDraft): Promise<{ id: string }>;

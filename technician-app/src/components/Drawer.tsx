@@ -46,6 +46,7 @@ export function DrawerProvider({ children }: { children: React.ReactNode }) {
     { icon: 'cube', label: t('Parts'), to: '/parts' },
     { icon: 'notifications', label: t('Alerts'), to: '/alerts', badge: unread },
     { icon: 'time', label: t('Attendance'), to: '/attendance' },
+    { icon: 'car', label: t('Switch driver'), to: '/drive', tone: '#B54708' },
     { icon: 'id-card', label: t('My documents'), to: '/documents', tone: '#245BC4' },
     { icon: 'wallet', label: t('Petty cash'), to: '/petty', tone: '#17704A' },
     { icon: 'list', label: t('Spare part list'), to: '/spare-parts' },
