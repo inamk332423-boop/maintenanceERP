@@ -21,7 +21,7 @@ type Db = {
   n: number;
 };
 
-const KEY = 'sp-mock-db-v6';
+const KEY = 'sp-mock-db-v7';
 const USERS: Record<string, { pw: string; s: Omit<Session, 'token'> }> = {
   ahmed: { pw: 'Tech@123', s: { techId: 't1', badge: 'TB-1041', mobile: '+966 50 111 2041', name: 'Ahmed Al-Harbi', nameAr: 'أحمد الحربي', vehicle: { plate: 'JED 4821', name: 'Toyota Hilux' } } },
   faisal: { pw: 'Tech@123', s: { techId: 't2', badge: 'TB-1042', mobile: '+966 50 111 2042', name: 'Faisal Qureshi', nameAr: 'فيصل قريشي', vehicle: { plate: 'RYD 7305', name: 'Nissan Urvan' } } },
@@ -41,6 +41,7 @@ Object.entries(USERS).forEach(([k, u]) => Object.assign(u.s, DOCS[k]));
 const CHK = {
   Breakdown: ['Diagnose the fault', 'Make equipment safe', 'Repair or replace part', 'Test under load', 'Clean up work area'],
   PM: ['Check filters and coils', 'Check refrigerant pressure', 'Check electrical connections', 'Test thermostat and controls', 'Record readings'],
+  Installation: ['Mark the positions and drill', 'Mount the indoor and outdoor units', 'Connect the pipes, drain and wiring', 'Pressure test and vacuum', 'Commission and test the cooling', 'Clean up and show the customer'],
   Visit: ['Measure and photograph the site', 'Record the scope of work', 'Note access and safety needs', 'Capture customer requirements', 'Agree the next step'],
 };
 const MP_AC = [
@@ -103,6 +104,9 @@ function seed(techId: string): Db {
     t1: [
       done(job('JS005', 'Replace filters, 6 split units', 'Corniche Dental Clinic', 'Al Shati, floor 2', 'Split AC x6', 'Frostline SP-12', 'PM', 'normal', 8, 1, { lat: 21.5846, lng: 39.1099 })),
       job('JS009', 'Store not cooling, packaged unit', 'Al Noor Supermarket', 'Al Naeem, roof', 'Packaged AC 20 TR', 'Frostline PK-20', 'Breakdown', 'high', 10, 2, { lat: 21.5889, lng: 39.1534, description: 'Customer reports the cold room is at 12 C since the morning.' }),
+      job('JS013', 'Install split unit 24,000 BTU', 'Corniche Dental Clinic', 'Al Shati, floor 2', 'New split AC', 'Frostline SP-12', 'Installation', 'normal', 14, 4, { lat: 21.5846, lng: 39.1099, description: 'Install one new 24,000 BTU split unit in the waiting room. Customer provides power point.', prep: {
+        parts: [{ name: 'Split unit 24,000 BTU (indoor and outdoor)', qty: 1 }, { name: 'Copper pipe kit 5 m with insulation', qty: 1 }, { name: 'Wall bracket set', qty: 1 }, { name: 'Run capacitor 45 uF', qty: 1, sku: 'CP-45' }, { name: 'Drain pipe and wiring kit', qty: 1 }],
+        tools: ['Vacuum pump', 'Manifold gauge set', 'Flaring and cutting tool', 'Drill with masonry bits', 'Torque wrench', 'Leak detector', 'Multimeter', 'Ladder', 'Safety gloves and goggles'] } }),
       job('JS006', 'Chiller tripping on high pressure', 'Al Waha Hotel', 'Al Shati, plant room B2', 'Chiller 150 TR', 'Frostline CH-150', 'Breakdown', 'urgent', 12, 2, { lat: 21.5851, lng: 39.1102 }),
     ],
     t2: [job('JS008', 'Quarterly PM, generator', 'Tahlia Medical Centre', 'Al Hamra, rear yard', 'Generator 100 kVA', 'VoltGen G100', 'PM', 'normal', 9, 3)],

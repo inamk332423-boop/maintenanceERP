@@ -84,3 +84,7 @@ Alerts reach the phone while the app is open, and as a system notification once 
 - **Petty cash:** your balance, requests for cash, advances and loans (with status), and the weekly invoices you send to the office. Expenses can be paid from petty cash or your own money. Demo tools in Profile let you try the office paying a request or approving the week's invoices.
 - **My documents:** iqama (residence ID) and driving licence with number, expiry date and a warning when one is about to expire or has expired. Open it from the menu or Profile.
 - **Site visit parts and decision:** the parts picker lists the parts of the machine's model, parts can be removed, quantities use + and -, each part is marked Repair or Replace, and the machine gets a Needs repair or Needs replacement decision. Initial visits have a single Site photo.
+
+## Installation jobs: "Before you leave" list
+
+A job of type **Installation** carries `prep`: the required parts and tools. On the job screen, before travel starts, the technician ticks every part and tool (parts with a stock number also show how many are in the van, with a shortcut to request missing parts). **Start travel** stays blocked until the whole list is ticked, so nothing is forgotten on the way to the site. The ticks are saved on the job (`work.prepChk`). Demo job: JS013 for Ahmed. The web admin does not yet let the office write the parts and tools list when it creates the job (the list comes from the job's `prep` field).

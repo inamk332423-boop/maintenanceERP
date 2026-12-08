@@ -105,8 +105,13 @@ export default function JobScreen() {
     return { lat: p.coords.latitude, lng: p.coords.longitude, acc: p.coords.accuracy ?? undefined };
   };
 
+  const prepKeys = job.prep ? [...job.prep.parts.map((x) => 'p:' + x.name), ...job.prep.tools.map((x) => 't:' + x)] : [];
+  const prepDone = w.prepChk ?? [];
+  const prepLeft = prepKeys.filter((k) => !prepDone.includes(k)).length;
+  const togglePrep = (k: string) => save({ prepChk: prepDone.includes(k) ? prepDone.filter((x) => x !== k) : [...prepDone, k] });
   const startTravel = () => {
     if (!onDuty) { notify(t('Punch in before you start work.')); return; }
+    if (prepLeft > 0) { notify(t('Check all the parts and tools first.')); return; }
     void run('travel', () => api.startTravel(job.id));
   };
   const checkIn = () => run('checkin', async () => {
@@ -193,7 +198,7 @@ export default function JobScreen() {
 
   const action = w.done
     ? <Btn big kind="primary" icon="logo-whatsapp" title={t('Send on WhatsApp')} onPress={sendPdf} />
-    : w.step === 0 ? <Btn big kind="primary" icon="navigate" title={t('Start travel')} onPress={startTravel} busy={busy === 'travel'} />
+    : w.step === 0 ? <Btn big kind="primary" icon="navigate" title={prepLeft > 0 ? `${t('Check the list first')} (${prepLeft})` : t('Start travel')} onPress={startTravel} busy={busy === 'travel'} />
     : w.step === 1 ? <Btn big kind="primary" icon="location" title={t('Check in at site')} onPress={checkIn} busy={busy === 'checkin'} />
     : <Btn big kind="primary" icon="checkmark-done" title={left ? `${t('Complete job')} (${left})` : t('Complete job')} onPress={complete} busy={busy === 'done'} />;
 
@@ -217,6 +222,33 @@ export default function JobScreen() {
         </Card>
 
         <Card><Stepper at={stepAt} t={t} /></Card>
+        {job.prep && !w.done ? (
+          <Card stripe={prepLeft ? C.warn : C.ok}>
+            <Row between><H2>{t('Before you leave')}</H2><Pill text={prepLeft ? `${prepLeft} ${t('left to check')}` : t('Everything is ready')} tone={prepLeft ? 'warn' : 'ok'} /></Row>
+            <Muted>{t('Check every part and tool is in the van before you drive to the site.')}</Muted>
+            <Text style={{ fontWeight: '800', color: C.ink, marginTop: 6 }}>{t('Required parts')}</Text>
+            {job.prep.parts.map((x) => {
+              const k = 'p:' + x.name, on = prepDone.includes(k), inVan = x.sku ? (van.find((v) => v.sku === x.sku)?.qty ?? 0) : null;
+              return (
+                <Pressable key={k} disabled={w.step > 0} onPress={() => togglePrep(k)} style={{ flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 8 }}>
+                  <Icon name={on ? 'checkbox' : 'square-outline'} size={26} color={on ? C.ok : C.muted} />
+                  <View style={{ flex: 1 }}><Text style={{ color: C.ink, fontSize: 17, fontWeight: '600' }}>{x.name} {'×'} {x.qty}</Text>{inVan != null ? <Muted>{inVan >= x.qty ? `${t('In my van')} ${inVan}` : t('Not enough in my van. Request it from the warehouse.')}</Muted> : null}</View>
+                </Pressable>
+              );
+            })}
+            <Text style={{ fontWeight: '800', color: C.ink, marginTop: 6 }}>{t('Required tools')}</Text>
+            {job.prep.tools.map((x) => {
+              const k = 't:' + x, on = prepDone.includes(k);
+              return (
+                <Pressable key={k} disabled={w.step > 0} onPress={() => togglePrep(k)} style={{ flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 8 }}>
+                  <Icon name={on ? 'checkbox' : 'square-outline'} size={26} color={on ? C.ok : C.muted} />
+                  <Text style={{ flex: 1, color: C.ink, fontSize: 17, fontWeight: '600' }}>{x}</Text>
+                </Pressable>
+              );
+            })}
+            {w.step === 0 ? <Btn icon="cube" title={t('Request missing parts')} onPress={() => router.push('/request-stock')} /> : null}
+          </Card>
+        ) : null}
 
         {w.done ? (
           <Block icon="document-attach" title={t(visit ? 'Visit report PDF' : 'Job sheet PDF')} tone="ok" badge={t('Job completed')}>

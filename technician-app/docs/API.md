@@ -56,3 +56,7 @@ Alert kinds: `assigned`, `changed`, `removed`, `parts`. `pri` is `urgent` or `hi
 - `POST /technician/drive/request` the second driver asks to drive.
 - `POST /technician/drive/{id}/respond` body `{ approve, odo?, lat?, lng? }`, only the driver at the wheel. The server sets the switch time (`at`); never trust the phone clock.
 - `POST /technician/drive/{id}/cancel` the requester withdraws.
+
+## Installation jobs
+
+`Job.type` can be `Installation`. Such a job has `prep: { parts: [{ name, qty, sku? }], tools: [string] }`. The app saves the ticked items in `work.prepChk` (strings `p:<part name>` and `t:<tool name>`) through the normal work-save call; travel cannot start until all are ticked.

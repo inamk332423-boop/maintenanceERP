@@ -26,6 +26,8 @@ export type JobWork = {
   checkinAt?: number;
   checkin?: { lat: number; lng: number; acc?: number };
   chk: boolean[];
+  /** items ticked in the "Before you leave" list, as 'p:name' or 't:name' */
+  prepChk?: string[];
   mp: Record<string, 'ok' | 'replace'>;
   parts: { sku: string; q: number; mp?: string }[];
   before?: string;
@@ -50,7 +52,7 @@ export type Job = {
   site: string;
   asset: string;
   brand: string;
-  type: 'Breakdown' | 'PM' | 'Visit';
+  type: 'Breakdown' | 'PM' | 'Visit' | 'Installation';
   pri: Priority;
   status: JobStatus;
   start: number; // hour of day
@@ -61,6 +63,8 @@ export type Job = {
   custContact?: string;
   custMobile?: string;
   checklist: string[];
+  /** installation jobs: what must be in the van before leaving for the site */
+  prep?: { parts: { name: string; qty: number; sku?: string }[]; tools: string[] };
   machineParts: MachinePart[];
   work: JobWork;
 };
