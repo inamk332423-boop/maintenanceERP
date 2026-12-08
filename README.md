@@ -205,3 +205,8 @@ Records stay after a page reload. They are saved in this browser only (IndexedDB
 - Employees > Leave (approved unpaid leave becomes absent days in payroll) and End of service (estimate only).
 - Reports > Service performance.
 - Settings > Backup and restore (admin only). The activity log is not part of the backup.
+
+## Invoices and integrations
+
+- **Edit invoice:** an issued invoice with no payment can be reopened for editing. Its accounting entry is reversed and it is issued again after the changes (logged with a revision number).
+- **Integrations** (Settings, admin only): connect ServicePro to SAP, Oracle, Dynamics, Odoo, accounting software or any REST system. Choose what to send or receive (customers, items, invoices, payments, expenses); records are mapped to SAP and Oracle field names. Also CSV/JSON export and customer/item import. Browsers may block calls to other sites, so production links run server-side.
