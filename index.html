@@ -610,7 +610,7 @@ button.vcrow{cursor:pointer}
 (function(){
 'use strict';
 /* Fresh start: when the data version changes, stored demo data is wiped once so every browser opens with the same clean sample set. */
-(function(){var V='2026-12-client-sample-1';try{if(localStorage.getItem('sp-dataver')!==V){Object.keys(localStorage).filter(function(k){return k.indexOf('sp-')===0&&!/^sp-lang/.test(k)}).forEach(function(k){localStorage.removeItem(k)});localStorage.setItem('sp-dataver',V)}}catch(e){}})();
+(function(){var V='2026-12-client-sample-2';try{if(localStorage.getItem('sp-dataver')!==V){Object.keys(localStorage).filter(function(k){return k.indexOf('sp-')===0&&!/^sp-lang/.test(k)}).forEach(function(k){localStorage.removeItem(k)});localStorage.setItem('sp-dataver',V)}}catch(e){}})();
 var $=function(s,r){return (r||document).querySelector(s)};
 var esc=function(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})};
 
@@ -720,6 +720,7 @@ Object.assign(UR,{"Vehicles":"گاڑیاں","Monitoring": "نگرانی", "Team"
 /* the technician app uses short names so every button fits on one line */
 var TSHORT={'Spare part list':'Parts list','Request from WH':'Warehouse','Request a part to buy':'Buy part','Ask for a salary advance':'Advance','Ask for a loan':'Loan','Ask for petty cash':'New request','Attach document':'Attach','Check in at site':'Check in','New purchase request':'New purchase','New stock request':'New request','New supplier (scan CR or QR)':'New supplier','Save the update and punch out':'Save & punch out','Send for approval':'Send','Send to the office':'Send','Start daily check':'Daily check','Stop vehicle (demo)':'Stop','Submit job sheet':'Submit','Take receipt photo':'Receipt photo','Update location':'Location','Upload quotation':'Quotation','Use sample photo':'Sample','Use sample quotation':'Sample','Use sample invoice':'Sample','Use sample location':'Sample','Use my current location':'My location','Save as customer location':'Save location','Request to buy':'Buy','Confirm and add to my van':'Confirm'};
 var tr=function(s){if(TSHORT.hasOwnProperty(s)&&state.user&&state.view==='technician')s=TSHORT[s];return (state.lang==='ar'&&AR[s])||(state.lang==='ur'&&UR[s])||s};
+Object.assign(UR,{'Jobs':'کام','Vehicle':'گاڑی','Expenses':'خرچ','Spare parts':'اسپیئر پارٹس','Alerts':'انتباہات'});[['Jobs','الأعمال'],['Vehicle','المركبة'],['Expenses','المصروفات'],['Spare parts','قطع الغيار'],['Alerts','التنبيهات']].forEach(function(x){if(!AR[x[0]])AR[x[0]]=x[1]});
 
 /* ---------- icons ---------- */
 var P={
@@ -4209,16 +4210,16 @@ function techHome(me){var jobs=tickets.filter(function(x){return x.tech===me.id&
  var h=new Date().getHours(),greet=h<12?'Good morning':h<17?'Good afternoon':'Good evening',on=attStatus(me.id)==='on',a=att[me.id];
  var vr=vchkToday(me.id),vo=vr&&vr.open,vp=vr&&vr.park,od=vOilDue(me.id),wal=0;try{wal=pcWallet(me.id)}catch(e){}
  var un=nfUnread(me.id),srOpen=stockReqs.filter(function(r){return r.techId===me.id&&r.status==='issued'}).length,toolsNew=TEAM.assets.filter(function(x){return x.tid===me.id&&x.status==='issued'&&!x.ack}).length,hp=helperOf(me.id);
- var tile=function(act,extra,emo,title,val,sub,col,mark){return '<button type="button" class="thtile c-'+col+'" data-act="'+act+'"'+extra+'>'+(mark?'<span class="thm" aria-hidden="true">'+mark+'</span>':'')+'<span class="thi" aria-hidden="true">'+emo+'</span><span class="tht">'+tr(title)+'</span><span class="thv">'+val+'</span><span class="ths">'+sub+'</span></button>'};
+ var tile=function(act,extra,emo,title,val,sub,col,mark){return '<button type="button" class="thtile c-'+col+'" data-act="'+act+'"'+extra+'>'+(mark?'<span class="thm" aria-hidden="true">'+mark+'</span>':'')+'<span class="thi" aria-hidden="true">'+emo+'</span><span class="tht">'+tr(title)+'</span>'+(val?'<span class="thv">'+val+'</span>':'')+(sub?'<span class="ths">'+sub+'</span>':'')+'</button>'};
  var nextCard=cur?'<button type="button" class="thnext" data-act="techOpen" data-id="'+cur.id+'"><span class="row between" style="width:100%"><span class="small" style="font-weight:700;letter-spacing:.04em;text-transform:uppercase;opacity:.85">'+tr(ST.indexOf(cur.status)>=2?'Current job':'Next job')+'</span>'+priPill(cur.pri)+'</span><span class="row" style="gap:8px;align-items:baseline"><b style="font-size:18px">'+esc(cur.id)+'</b><span>'+tkWhen(cur)+'</span></span><span style="font-weight:600">'+esc(cur.title)+'</span><span class="small thsite" style="opacity:.9">'+esc(cur.cust)+'</span><span class="thgo">'+ic('chev','flip')+'</span></button>'
   :'<div class="thnext empty">'+ic('check')+'<b>'+tr(jobs.length?'All jobs done':'No jobs yet')+'</b></div>';
  var grid=
-  tile('tGo',' data-t="jobs"','\uD83D\uDCCB','My jobs',open.length+' '+tr('open'),done+' '+tr('done')+' · '+jobs.length+' '+tr('today'),'blue',open.length||'')+
-  tile('vchkOpen','','\uD83D\uDE9A','Vehicle check',tr(!vo?'Not done':!vp?'Opening done':'All done'),(VINFO[me.id]||{}).plate?esc(VINFO[me.id].plate)+(od?' · '+(od.left<=0?tr('Oil change due'):kmTxt(od.left)+' km '+tr('to oil change')):''):'','green',!vo||(od&&od.left<=0)?'!':'')+
-  tile('tGo',' data-t="petty"','\uD83D\uDCB0','Petty cash','SAR '+money(wal),tr('Cash you hold'),'teal')+
-  tile('tGoExp','','\uD83E\uDDFE','Expense claim',tr('New claim'),tr('Fuel, food, refreshments'),'orange')+
-  tile('tGoSpl','','\uD83D\uDCE6','Spare part list',parts.filter(function(p){return (p.van[me.id]||0)>0}).length+' '+tr('in my van'),srOpen?srOpen+' '+tr('to receive'):tr('Search and request'),'brown',(srOpen+xfWaiting(me.id))||'')+
-  tile('tGo',' data-t="alerts"','\uD83D\uDD14','Alerts',String(un),tr(un?'New messages':'No new alerts'),'slate',un||'');
+  tile('tGo',' data-t="jobs"','\uD83D\uDCCB','Jobs','','','blue',open.length||'')+
+  tile('vchkOpen','','\uD83D\uDE9A','Vehicle','','','green',!vo||(od&&od.left<=0)?'!':'')+
+  tile('tGo',' data-t="petty"','\uD83D\uDCB0','Petty cash','','','teal')+
+  tile('tGoExp','','\uD83E\uDDFE','Expenses','','','orange')+
+  tile('tGoSpl','','\uD83D\uDCE6','Spare parts','','','brown',(srOpen+xfWaiting(me.id))||'')+
+  tile('tGo',' data-t="alerts"','\uD83D\uDD14','Alerts','','','slate',un||'');
  return '<div class="thhead"><div class="small muted">'+esc(new Date().toLocaleDateString(state.lang==='ar'?'ar-SA':state.lang==='ur'?'ur-PK-u-ca-gregory-nu-latn':'en-GB',{weekday:'long',day:'numeric',month:'long'}))+'</div><div class="thname"><h2>'+tr(greet)+(state.lang==='en'?', ':'، ')+esc(nm(me.id).split(' ')[0])+'</h2>'+(function(){var d=dlogToday(me.id),f=d&&!d.out&&fleetOf(d.plate);return f?'<span class="carchip" title="'+esc(tr('Vehicle today')+': '+f.plate+' · '+f.name)+'">'+ic('nav')+'<b>'+esc(f.plate)+'</b></span>':'<span class="carchip off">'+ic('nav')+'<span>'+tr('No vehicle yet')+'</span></span>'})()+'</div></div>'+nextCard+'<div class="thgrid">'+grid+'</div>'}
 function techView(){var me=techOf(state.techId);var out=outCount();
  var head='<div class="ph-head"><button class="tmenu" data-act="tMenu" aria-label="'+tr('Menu')+'" aria-haspopup="dialog" aria-expanded="'+(!!state.tmenu)+'"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="12" cy="5" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="12" cy="19" r="2"/></svg></button><span class="av">'+me.ini+'</span><div class="grow"><div class="muted small">'+tr('Signed in as')+'</div>'+tselHtml(me)+'</div><button class="net on" data-act="nfBell" aria-label="'+tr('Alerts')+'" style="position:relative">'+ic('bell')+(nfUnread(me.id)?'<b class="nb" style="margin:0;position:absolute;top:-6px;inset-inline-end:-6px">'+nfUnread(me.id)+'</b>':'')+'</button><button class="net '+(state.online?'on':'off')+'" data-act="net" aria-pressed="'+(!state.online)+'">'+ic('wifi')+'<span>'+tr(state.online?'Online':'Offline')+'</span></button></div>'+
