@@ -1,7 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { demoTranslate } from './translate-demo';
 import type {
-  Api, AlertItem, Attendance, CatalogItem, DriveState, DriveSwap, HelpRequest, InvoiceRead, LibraryItem, Violation, Expense, Job, PettyCash, PettyRequest, JobWork, PunchResult, Session, StockRequest, SupplierDraft, VanItem,
+  Api, AlertItem, Attendance, CatalogItem, DriveState, DriveSwap, HelpRequest, InvoiceRead, LibraryItem, ToolItem, ToolRequest, Violation, Expense, Job, PettyCash, PettyRequest, JobWork, PunchResult, Session, StockRequest, SupplierDraft, VanItem,
 } from './types';
 
 /**
@@ -20,10 +20,12 @@ type Db = {
   adv: { bal: number; inst: number };
   help: HelpRequest[];
   vio: Violation[];
+  tools: ToolItem[];
+  treq: ToolRequest[];
   n: number;
 };
 
-const KEY = 'sp-mock-db-v9';
+const KEY = 'sp-mock-db-v10';
 const USERS: Record<string, { pw: string; s: Omit<Session, 'token'> }> = {
   ahmed: { pw: 'Tech@123', s: { techId: 't1', badge: 'TB-1041', mobile: '+966 50 111 2041', name: 'Ahmed Al-Harbi', nameAr: 'أحمد الحربي', vehicle: { plate: 'JED 4821', name: 'Toyota Hilux' } } },
   faisal: { pw: 'Tech@123', s: { techId: 't2', badge: 'TB-1042', mobile: '+966 50 111 2042', name: 'Faisal Qureshi', nameAr: 'فيصل قريشي', vehicle: { plate: 'RYD 7305', name: 'Nissan Urvan' } } },
@@ -139,6 +141,11 @@ function seed(techId: string): Db {
       { id: 'VIO-0001', at: Date.now() - 2 * 864e5, plate: 'JED 4821', type: 'Speeding', amount: 300, ref: 'NJM-884201', note: 'Speed camera, King Road', how: 'switch', status: 'open' },
       { id: 'VIO-0002', at: Date.now() - 9 * 864e5, plate: 'JED 4821', type: 'Parking', amount: 100, ref: 'MRR-55120', how: 'log', status: 'deducted' },
     ] : [],
+    tools: [
+      { id: 'TA-001', kind: 'tool', item: 'Manifold gauge set R410A', qty: 1, issued: day(-200), cond: 'good', ack: true },
+      { id: 'TA-002', kind: 'uniform', item: 'Work shirt', qty: 3, size: 'L', issued: day(-120), cond: 'good', ack: true },
+    ],
+    treq: [],
     n: 100,
   };
 }
@@ -245,6 +252,30 @@ export const mockApi: Api = {
   async ackAlert(id) { const d = await load(); const a = d.alerts.find((x) => x.id === id); if (a) { a.ack = true; a.read = true; } await save(); },
   async readAlerts() { const d = await load(); d.alerts.forEach((a) => (a.read = true)); await save(); },
   async attendance() { const d = await load(); return clone(d.att); },
+  async myTools() { const d = await load(); return clone(d.tools); },
+  async toolRequests() {
+    const d = await load();
+    // demo: the office approves and issues a request after a short while
+    d.treq.forEach((r) => {
+      if (r.status === 'requested' && Date.now() - r.at > 15000) {
+        const a: ToolItem = { id: nextId(d, 'TA'), kind: r.kind, item: r.item, qty: r.qty, size: r.size, issued: day(0), cond: 'new', ack: false };
+        d.tools.push(a); r.status = 'issued'; r.assetId = a.id; r.log.push({ at: Date.now(), by: 'Office (demo)', what: 'Approved and issued' });
+      }
+    });
+    await save(); return clone(d.treq.slice().reverse());
+  },
+  async requestTool(x) {
+    const d = await load();
+    const r: ToolRequest = { id: nextId(d, 'TR'), at: Date.now(), kind: x.kind, item: x.item, qty: x.qty, size: x.size, reason: x.reason, urgent: x.urgent, status: 'requested', log: [{ at: Date.now(), by: 'You', what: 'Requested' }] };
+    d.treq.push(r); await save(); return clone(r);
+  },
+  async cancelToolRequest(id) { const d = await load(); const r = d.treq.find((x) => x.id === id); if (r && r.status === 'requested') { r.status = 'cancelled'; r.log.push({ at: Date.now(), by: 'You', what: 'Cancelled by the technician' }); } await save(); },
+  async confirmTool(id) {
+    const d = await load(); const a = d.tools.find((x) => x.id === id); if (a) a.ack = true;
+    const r = d.treq.find((x) => x.assetId === id); if (r) { r.status = 'received'; r.log.push({ at: Date.now(), by: 'You', what: 'Received by the technician' }); }
+    await save();
+  },
+  async reportToolDamaged(id) { const d = await load(); const a = d.tools.find((x) => x.id === id); if (a) a.cond = 'damaged'; await save(); },
   async readInvoice(photos) {
     await wait(1200); // demo: a real server reads the photo. These are sample invoices.
     const S: InvoiceRead[] = [

@@ -240,3 +240,7 @@ Technicians can search a **library** (the knowledge base) and **ask an expert**.
 ## Violations and fines
 
 **Vehicles, Violations and fines** (web admin): record a traffic fine with the vehicle, date, time, type, amount and ticket number. The driver at that exact time is found from the driver switch record (then the vehicle log, then the vehicle's regular driver) and can be changed by the office. The driver sees the fine in the technician app (**More, Violations and fines**) or the web phone view and can agree (**I was driving**) or dispute it (**I was not driving**, with a reason). The office then **deducts it from the salary** (creates a penalty linked to the fine) or **waives** it. From **Driver switches**, **Record a violation for** fills in the vehicle and time.
+
+## Tool and uniform requests
+
+Workflow: the technician **requests** a tool or uniform (what, how many, size, why, urgent) in the technician app (**More, My tools and uniform**) or the web phone view (**My tools and uniform**). In the admin, **Technicians, Tools and uniform** shows **Requests from technicians**: the office can **Approve and issue** (it appears in the technician's list as an issued item), mark **Needs buying** (the technician sees "Being bought", then issue it when it arrives), or **Reject** with a reason. The technician taps **I received it**, which closes the request as Received. Every step is logged with who and when, and the technician can cancel a request while it is waiting. A damaged item can be reported from the same screen.

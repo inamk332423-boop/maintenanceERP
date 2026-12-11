@@ -78,3 +78,10 @@ Alert kinds: `assigned`, `changed`, `removed`, `parts`. `pri` is `urgent` or `hi
 - `POST /technician/expenses/read` body `{ photos: [dataUri] }` returns `{ supplier: { name, nameAr, vat, cr, city, phone }, invoiceNo, date, net, vat, total, cat, known, supplierId? }`. The server reads the photo (OCR plus AI), checks the 15-digit VAT number, and sets `known` when a supplier with the same VAT number exists.
 - `POST /technician/expenses` also accepts `pdf`, `invoiceNo`, `invoiceDate`, `supplierName`, `supplierVat`, `supplierId`.
 - When `known` is false the app then calls `POST` supplier (`submitSupplier`) with the details read from the invoice. The office approves the new supplier.
+
+## Tools and uniform
+
+- `GET /technician/tools` the items issued to the technician: `{ id, kind, item, qty, size?, issued, cond, ack }`.
+- `GET /technician/tool-requests`, `POST /technician/tool-requests` body `{ kind, item, qty, size?, reason?, urgent }`, `POST /technician/tool-requests/{id}/cancel`.
+- Request status: `requested` → `ordering` (optional) → `issued` → `received`, or `rejected` / `cancelled`. Each request has a `log` of `{ at, by, what }`. When the office issues a request the server creates the item and sets `assetId`.
+- `POST /technician/tools/{id}/confirm` (received) and `POST /technician/tools/{id}/damaged`.

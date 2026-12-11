@@ -86,6 +86,10 @@ export type Session2 = { kind: 'in' | 'out'; at: number; km: number; photo: stri
 export type DutySession = { in: Session2; out?: Session2 };
 export type Attendance = { sessions: DutySession[]; lastKm: number; lastOutKm: number | null; allowKm: number; history: { date: string; in?: string; out?: string; km?: number }[] };
 /** A traffic fine found against the vehicle and given to the driver who was at the wheel at that exact time. */
+/** Tools and uniform issued to the technician. */
+export type ToolItem = { id: string; kind: 'tool' | 'uniform'; item: string; qty: number; size?: string; issued: string; cond: 'new' | 'good' | 'worn' | 'damaged'; ack: boolean };
+/** Request workflow: requested, (being bought), issued by the office, received (the technician confirms). Or rejected / cancelled. */
+export type ToolRequest = { id: string; at: number; kind: 'tool' | 'uniform'; item: string; qty: number; size?: string; reason?: string; urgent: boolean; status: 'requested' | 'ordering' | 'issued' | 'received' | 'rejected' | 'cancelled'; why?: string; assetId?: string; log: { at: number; by: string; what: string }[] };
 export type Violation = { id: string; at: number; plate: string; type: string; amount: number; ref?: string; note?: string; how: 'switch' | 'log' | 'owner' | 'manual'; status: 'open' | 'deducted' | 'disputed' | 'waived'; ack?: boolean; dispute?: string };
 export type HelpReply = { at: number; by: string; text: string };
 export type HelpRequest = { id: string; at: number; topic: string; message: string; jobId?: string; urgent: boolean; photo?: string; status: 'open' | 'answered'; replies: HelpReply[] };
@@ -136,6 +140,13 @@ export interface Api {
   readAlerts(): Promise<void>;
   attendance(): Promise<Attendance>;
   punch(kind: 'in' | 'out', km: number, photo: string): Promise<PunchResult>;
+  myTools(): Promise<ToolItem[]>;
+  toolRequests(): Promise<ToolRequest[]>;
+  requestTool(r: { kind: 'tool' | 'uniform'; item: string; qty: number; size?: string; reason?: string; urgent: boolean }): Promise<ToolRequest>;
+  cancelToolRequest(id: string): Promise<void>;
+  /** the technician confirms an issued item was received */
+  confirmTool(id: string): Promise<void>;
+  reportToolDamaged(id: string): Promise<void>;
   readInvoice(photos: string[]): Promise<InvoiceRead>;
   violations(): Promise<Violation[]>;
   /** agree (ack) or say you were not driving (dispute, with the reason) */
