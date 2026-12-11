@@ -65,7 +65,7 @@ Alert kinds: `assigned`, `changed`, `removed`, `parts`. `pri` is `urgent` or `hi
 
 - `GET /technician/library?q=` searches the knowledge base: `[{ id, title, cat, body }]`.
 - `GET /technician/help` the technician's questions with expert replies.
-- `POST /technician/help` body `{ topic, message, jobId?, urgent, photo? }`. When `urgent` is true the server must push to the expert with the highest priority (an alarm channel that rings until opened) and keep it ringing until the request is opened.
+- `POST /technician/help` body `{ topic, message, jobId?, urgent, photo?, audio?, video? }`. `audio` (voice note, up to 60 seconds), `photo` and `video` (up to 30 seconds) are files: in the real build send the request as `multipart/form-data` with these parts, and return stored file URLs in the same fields. The message text is optional when a voice note, photo or video is attached. When `urgent` is true the server must push to the expert with the highest priority (an alarm channel that rings until opened) and keep it ringing until the request is opened.
 
 ## Violations and fines
 

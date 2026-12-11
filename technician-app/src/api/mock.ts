@@ -300,7 +300,7 @@ export const mockApi: Api = {
   },
   async askHelp(r) {
     const d = await load();
-    const h: HelpRequest = { id: nextId(d, 'HP'), at: Date.now(), topic: r.topic, message: r.message, jobId: r.jobId, urgent: r.urgent, photo: r.photo, status: 'open', replies: [] };
+    const h: HelpRequest = { id: nextId(d, 'HP'), at: Date.now(), topic: r.topic, message: r.message, jobId: r.jobId, urgent: r.urgent, photo: r.photo, audio: r.audio, video: r.video, status: 'open', replies: [] };
     d.help.unshift(h); await save(); return clone(h);
   },
   async drive() { const c = await loadCars(); return session ? driveOf(c, session.techId) : null; },
