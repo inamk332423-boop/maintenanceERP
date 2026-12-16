@@ -7,6 +7,8 @@ Flow: lead, site visit, site report, quotation, job assignment to a technician, 
 ## Run
 Open `index.html` in a browser. It is a single self-contained file with sample data. No build step.
 
+The sample data is one record of each kind, so the first demo starts clean: one customer (Al Waha Hotel), one technician (Ahmed Al-Harbi, login `ahmed`), one machine, one contract, one invoiced job, one invoice, one quotation, one sales order, one vehicle, one part, one supplier, one employee, and so on. A routine service is due today: press **Create job sheet** on Agreements > Routine service, assign it, and run the flow from there. To start the sample data again, change the data version string in `index.html` (it wipes the stored data on the next load).
+
 ## Sign in and roles
 The app opens on a sign-in screen. Demo accounts (also listed on the screen):
 
@@ -214,6 +216,8 @@ Records stay after a page reload. They are saved in this browser only (IndexedDB
 ## Client POs (supplier portals)
 
 **Sales, Client POs** takes purchase orders from a client's supplier portal (Oracle Fusion Supplier Portal, Zycus or another). Add the portal with your supplier ID, import the PO list (CSV or JSON file, pasted rows, or an API fetch when the client gives you an API user), then create a job from each PO. When the invoice is issued, **Package PDF** bundles the PO, the invoice and the technician report as a ZIP to upload in the portal, or **Submit** posts them to the portal API. The API link depends on the client enabling it; browsers may block it, so the file and package route always works.
+
+**Try the demo portal** (button on the Client POs page) adds a built-in sample portal with 1 sample purchase order (Al Waha Hotel), so you can run the whole flow with no real connection: Fetch POs, Create job, link the quotation, Approve PO, review and issue the invoice, then Package PDF or Submit (the demo accepts the package without sending anything).
 
 ### Job to invoice workflow
 
