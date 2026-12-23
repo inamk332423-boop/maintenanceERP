@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0F766E">
+<title>ServicePro</title>
+<style>
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:#f6f4ef;color:#1f2937;min-height:100vh;display:flex;align-items:center;justify-content:center;padding:20px}
+.c{width:100%;max-width:380px;background:#fff;border:1px solid #e5e2da;border-radius:14px;padding:22px;box-shadow:0 2px 10px rgba(0,0,0,.05)}
+.l{display:flex;align-items:center;gap:10px;font-weight:700;font-size:20px;margin-bottom:6px}.l i{width:36px;height:36px;border-radius:9px;background:#0F766E;display:inline-block}
+p{margin:6px 0 14px;color:#6b7280;font-size:14px;line-height:1.45}label{font-weight:600;font-size:14px}
+input{width:100%;font-size:17px;padding:12px;border:1px solid #cfcabc;border-radius:9px;margin:6px 0 12px}
+button{width:100%;font-size:17px;font-weight:700;padding:13px;border:0;border-radius:9px;background:#0F766E;color:#fff}
+.e{color:#b91c1c;font-size:14px;min-height:20px;margin-bottom:8px}.s{background:#eef2f1;color:#0F766E;margin-top:10px;font-weight:600}
+</style>
+</head>
+<body>
+<div class="c">
+ <div class="l"><i></i>ServicePro</div>
+ <p>Enter the address of your company's ServicePro server. You only do this once on this phone.</p>
+ <label for="u">Server address</label>
+ <input id="u" type="url" inputmode="url" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="https://servicepro.yourcompany.com">
+ <div class="e" id="e"></div>
+ <button id="go">Connect</button>
+ <button class="s" id="chg" style="display:none">Change server</button>
+</div>
+<script>
+(function(){
+ var K='sp-server',u=document.getElementById('u'),e=document.getElementById('e'),go=document.getElementById('go'),chg=document.getElementById('chg');
+ function norm(v){v=(v||'').trim().replace(/\/+$/,'');if(!v)return '';if(!/^https?:\/\//i.test(v))v=(/^(\d{1,3}\.){3}\d{1,3}|^localhost|:\d+$/.test(v)?'http://':'https://')+v;return v}
+ function open(v){e.style.color='#6b7280';e.textContent='Connecting…';
+  var c=new AbortController(),t=setTimeout(function(){c.abort()},8000);
+  fetch(v+'/api/health',{signal:c.signal,cache:'no-store'}).then(function(r){return r.json()}).then(function(h){clearTimeout(t);if(!h||h.name!=='ServicePro')throw 0;localStorage.setItem(K,v);location.replace(v+'/')}).catch(function(){clearTimeout(t);e.style.color='#b91c1c';e.textContent='Cannot reach a ServicePro server at this address. Check the address and your internet connection.'})}
+ go.onclick=function(){var v=norm(u.value);if(!v){e.textContent='Enter the server address.';return}u.value=v;open(v)};
+ u.addEventListener('keydown',function(ev){if(ev.key==='Enter')go.onclick()});
+ var saved=localStorage.getItem(K);
+ if(saved){u.value=saved;if(location.search.indexOf('change')<0)open(saved);else{}}
+ chg.onclick=function(){localStorage.removeItem(K);u.value='';u.focus()};
+})();
+</script>
+</body>
+</html>

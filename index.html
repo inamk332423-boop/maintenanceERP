@@ -1,6 +1,13 @@
 <!doctype html>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0F766E">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="ServicePro">
 <title>ServicePro</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Nastaliq+Urdu:wght@400;500;600;700&family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap">
@@ -806,7 +813,7 @@ function loginView(){var l=state.login;
  '<label class="row" style="gap:8px"><input type="checkbox" data-chg="lgkeep"'+(l.keep!==false?' checked':'')+'><span>'+tr('Keep me signed in on this device')+'</span></label>'+
  (l.err?'<div class="small" role="alert" style="color:var(--crit)">'+tr(l.err)+'</div>':'')+
  '<button class="btn pri lg" type="submit">'+ic('lock')+tr('Sign in')+'</button>'+
- '<details class="help flat"><summary>'+tr('Demo accounts (prototype)')+'</summary><div class="tw"><table class="tbl"><thead><tr><th>'+tr('Username')+'</th><th>'+tr('Password')+'</th><th>'+tr('Role')+'</th></tr></thead><tbody>'+demo+'</tbody></table></div><p class="muted small">'+tr('Accounts are stored in this browser only. This prototype is not real security.')+'</p></details></form></div>'}
+ (LIVE.on?'':'<details class="help flat"><summary>'+tr('Demo accounts (prototype)')+'</summary><div class="tw"><table class="tbl"><thead><tr><th>'+tr('Username')+'</th><th>'+tr('Password')+'</th><th>'+tr('Role')+'</th></tr></thead><tbody>'+demo+'</tbody></table></div><p class="muted small">'+tr('Accounts are stored in this browser only. This prototype is not real security.')+'</p></details>')+'</form></div>'}
 function ufNew(){return {id:null,name:'',username:'',password:'',role:'technician',techId:'',perms:PERMDEF.slice(),jobScope:'all',jobs:[],can:{create:true,assign:true,buy:true},errs:{},showErr:false}}
 function ufErrors(f){var e={},un=f.username.trim();
  if(!f.name.trim())e.name='Enter the full name';
@@ -1925,7 +1932,7 @@ function drawer(){var t=tkOf(state.drawer);if(!t)return '';var a=assetOf(t.asset
  if(t.tech&&t.start!=null&&si>=1&&si<4&&canView('technician'))acts+='<button class="btn pri" data-act="toTech" data-id="'+t.id+'">'+tr('Open in technician app')+'</button>';
  if(si>=3)acts+='<button class="btn" data-act="visitPdf" data-id="'+t.id+'">'+ic('report')+tr('Download job sheet PDF')+'</button>';
  acts+=invBtnFor(t,true);var inv=invoices.find(function(i){return i.wo===t.id});if(inv)acts+='<button class="btn" data-act="goInv" data-id="'+inv.id+'">'+tr('View invoice')+'</button>';
- return '<div class="scrim" data-act="closeD"></div><aside class="drawer" role="dialog" aria-modal="true" aria-labelledby="dtitle"><div class="row between" style="align-items:flex-start"><div><div class="row wrap"><span class="muted" style="font-weight:600">'+esc(t.id)+'</span>'+priPill(t.pri)+'</div><h2 id="dtitle" style="font-size:18px;margin-top:4px">'+esc(t.title)+'</h2><div class="muted small">'+tr(TYPEL[t.type]||t.type)+(t.desc?' · '+esc(t.desc):'')+'</div></div><button class="btn ghost sm" id="dclose" data-act="closeD" aria-label="'+tr('Close')+'">'+ic('x')+'</button></div>'+stp+
+ return '<div class="scrim" data-act="closeD"></div><aside class="drawer" role="dialog" aria-modal="true" aria-labelledby="dtitle"><div class="row between" style="align-items:flex-start"><div><div class="row wrap"><span class="muted" style="font-weight:600">'+esc(t.id)+'</span>'+priPill(t.pri)+'</div><h2 id="dtitle" style="font-size:18px;margin-top:4px">'+esc(t.title)+'</h2><div class="muted small">'+tr(TYPEL[t.type]||t.type)+(t.desc?' · '+esc(t.desc):'')+'</div>'+(t.portal?'<div class="small" style="margin-top:6px"><b>'+esc(t.portal)+' '+tr('request')+' '+esc(t.portalRef||'')+'</b>'+(t.portalNote?'<div class="muted" style="white-space:pre-line">'+esc(t.portalNote)+'</div>':'')+'</div>':'')+'</div><button class="btn ghost sm" id="dclose" data-act="closeD" aria-label="'+tr('Close')+'">'+ic('x')+'</button></div>'+stp+
  '<dl class="facts"><div><dt>'+tr('Customer')+'</dt><dd>'+esc(t.cust)+'</dd></div><div><dt>'+tr('Equipment')+'</dt><dd><button class="link" data-act="openAsset" data-id="'+a.id+'">'+esc(a.name)+'</button></dd></div><div><dt>'+tr('Technician')+'</dt><dd>'+(t.tech?esc(nm(t.tech)):'-')+'</dd></div><div><dt>'+tr('Slot')+'</dt><dd>'+(t.start!=null?dayName(tkDay(t))+' · '+tkSlot(t):'-')+'</dd></div><div><dt>'+tr('Time left')+'</dt><dd>'+slaSpan(t)+'</dd></div><div><dt>'+tr('Contract')+'</dt><dd>'+(a.contract||'-')+'</dd></div></dl>'+
  (tkBranch(t)?brCard(tkBranch(t)):'')+(acts?'<div class="row wrap">'+acts+'</div>':'')+(t.cphotos&&t.cphotos.length?'<div><h3 style="margin-bottom:6px">'+tr('Customer photos')+' ('+t.cphotos.length+')</h3><div class="xrow" style="grid-template-columns:repeat(auto-fill,minmax(96px,1fr))">'+t.cphotos.map(function(src,i){return '<div class="xthumb"><img src="'+src+'" alt="'+tr('Customer photo')+' '+(i+1)+'"></div>'}).join('')+'</div></div>':'')+'<div><h3 style="margin-bottom:6px">'+tr('Parts used')+'</h3>'+pt+'</div><div><h3 style="margin-bottom:6px">'+tr('Photos')+'</h3>'+ph+'</div>'+reportBlock(t)+ackBlock(t)+visitBlock(t)+feedbackBlock(t)+'<div><h3 style="margin-bottom:8px">'+tr('Timeline')+'</h3><ul class="tl">'+t.events.slice().reverse().map(function(e){return '<li><span class="t">'+esc(e.at)+'</span><span>'+esc(evText(e))+(e.by?' <span class="muted small">\u00b7 '+esc(e.by)+'</span>':'')+'</span></li>'}).join('')+'</ul></div></aside>'}
 
@@ -6209,6 +6216,147 @@ C.jtTech=function(el){state.jtT=el.value;render()};
 A.jtXl=function(){var l=jtList(),h=function(ms){return Math.round(ms/6e4)};xlSave('technician-time.xlsx',[{name:'Technicians',head:['Technician','Jobs completed','Open','Travel (min)','On site (min)','Total (min)','Average on site (min)','Speed (%)'],rows:jtStats(l).map(function(x){return [x.t.name,x.done,x.open,h(x.travel),h(x.site),h(x.total),x.avg==null?'':h(x.avg),x.pace==null?'':x.pace]})},{name:'Jobs',head:['Job sheet','Technician','Customer','Travel (min)','On site (min)','Total (min)','Planned (min)','Finished'],rows:l.map(function(x){return [x.t.id,techOf(x.t.tech).name,x.t.cust,h(x.travel),h(x.site),h(x.total),h(x.plan),x.done?'Yes':'No']})}])};
 [['Last 7 days','آخر 7 أيام','پچھلے 7 دن'],['Compare a technician with the team','قارن فنياً بالفريق','ٹیکنیشن کا ٹیم سے موازنہ'],['Compare technician','مقارنة فني','ٹیکنیشن موازنہ'],['compared with the team average','مقارنة بمتوسط الفريق','ٹیم اوسط کے مقابلے میں'],['Measure','المقياس','پیمانہ'],['This technician','هذا الفني','یہ ٹیکنیشن'],['Team average','متوسط الفريق','ٹیم اوسط'],['Result','النتيجة','نتیجہ'],['Jobs completed','المهام المكتملة','مکمل کام'],['Completion of started jobs','إنجاز المهام المبدوءة','شروع کیے کاموں کی تکمیل'],['Average time on site per job','متوسط الوقت في الموقع','فی کام سائٹ پر اوسط وقت'],['Speed against planned time','السرعة مقابل المخطط','منصوبے کے مقابلے رفتار'],['Total time on jobs','إجمالي وقت المهام','کاموں پر کل وقت'],['Same as team','مثل الفريق','ٹیم جیسا'],['better','أفضل','بہتر'],['behind','أقل','پیچھے'],['No job started in this period.','لم تبدأ مهمة في هذه الفترة.','اس مدت میں کوئی کام شروع نہیں ہوا۔'],['Technicians compared','مقارنة الفنيين','ٹیکنیشنز کا موازنہ'],['Rank','الترتيب','درجہ'],['Travel','التنقل','سفر'],['Total time','إجمالي الوقت','کل وقت'],['Average on site','متوسط الموقع','سائٹ اوسط'],['Speed','السرعة','رفتار'],['Speed compares planned time with real time on site for completed jobs. 100% is on plan; higher is faster.','تقارن السرعة الوقت المخطط بالفعلي. 100% حسب الخطة، والأعلى أسرع.','رفتار منصوبے اور اصل وقت کا موازنہ ہے۔ 100% منصوبے کے مطابق، زیادہ یعنی تیز۔'],['Time on each job','الوقت لكل مهمة','ہر کام کا وقت'],['Planned','المخطط','منصوبہ'],['Against plan','مقابل الخطة','منصوبے کے مقابلے'],['over','زيادة','زیادہ'],['under','أقل','کم'],['Running','جارٍ','جاری'],['Time on this job','الوقت على هذه المهمة','اس کام پر وقت']].forEach(function(x){if(!AR[x[0]])AR[x[0]]=x[1];if(!UR[x[0]])UR[x[0]]=x[2]});
 [['faster','أسرع','تیز'],['slower','أبطأ','سست'],['On plan','حسب الخطة','منصوبے کے مطابق']].forEach(function(x){if(!AR[x[0]])AR[x[0]]=x[1];if(!UR[x[0]])UR[x[0]]=x[2]});
+/* ---------- live mode: the records are kept on the ServicePro server and shared by every phone and computer ---------- */
+/* When the page is opened from the ServicePro server, every change is sent to it and every change made by someone else arrives within a second. Opened any other way, the app works alone in this browser as before. */
+var LIVE={on:false,ready:false,token:'',rev:0,client:'c'+Math.random().toString(36).slice(2,9)+Date.now().toString(36),base:{rows:{},vals:{}},busy:false,again:false,timer:0,es:null,skip:{},blobUp:{},t2d:{},d2t:new Map(),shape:{},net:true,seen:0,ui:0};
+var LV_SEP='\u0001',LV_NUMS=['astN','woN','poN','invN','prN','brN','supN','payN','srN','btN','nfN','pyN','eN','exN','exRN','pfN','hN'];
+function lvNum(n){switch(n){case 'astN':return astN;case 'woN':return woN;case 'poN':return poN;case 'invN':return invN;case 'prN':return prN;case 'brN':return brN;case 'supN':return supN;case 'payN':return payN;case 'srN':return srN;case 'btN':return btN;case 'nfN':return nfN;case 'pyN':return pyN;case 'eN':return eN;case 'exN':return exN;case 'exRN':return exRN;case 'pfN':return pfN;case 'hN':return hN}}
+function lvSetNum(n,v){switch(n){case 'astN':astN=v;break;case 'woN':woN=v;break;case 'poN':poN=v;break;case 'invN':invN=v;break;case 'prN':prN=v;break;case 'brN':brN=v;break;case 'supN':supN=v;break;case 'payN':payN=v;break;case 'srN':srN=v;break;case 'btN':btN=v;break;case 'nfN':nfN=v;break;case 'pyN':pyN=v;break;case 'eN':eN=v;break;case 'exN':exN=v;break;case 'exRN':exRN=v;break;case 'pfN':pfN=v;break;case 'hN':hN=v;break}}
+/* k: list = an array of records; rootmap = an object of records; rootvals = an object of single values; obj = an object with several parts */
+var LV_DOCS=[
+ {n:'priceHist',k:'list',g:function(){return priceHist}},{n:'techs',k:'list',g:function(){return techs}},{n:'assets',k:'list',g:function(){return assets}},{n:'machineParts',k:'list',g:function(){return machineParts}},
+ {n:'customers',k:'list',g:function(){return customers}},{n:'tickets',k:'list',g:function(){return tickets}},{n:'contracts',k:'list',g:function(){return contracts}},{n:'pm',k:'list',g:function(){return pm}},
+ {n:'parts',k:'list',g:function(){return parts}},{n:'prs',k:'list',g:function(){return prs}},{n:'pos',k:'list',g:function(){return pos}},{n:'prHist',k:'list',g:function(){return prHist}},
+ {n:'invoices',k:'list',g:function(){return invoices}},{n:'stockReqs',k:'list',g:function(){return stockReqs}},{n:'suppliers',k:'list',g:function(){return suppliers}},{n:'svcItems',k:'list',g:function(){return svcItems}},
+ {n:'bankTx',k:'list',g:function(){return bankTx}},{n:'notifs',k:'list',g:function(){return notifs}},{n:'emps',k:'list',g:function(){return emps}},{n:'pyRuns',k:'list',g:function(){return pyRuns}},
+ {n:'expenses',k:'list',g:function(){return expenses}},{n:'exRec',k:'list',g:function(){return exRec}},{n:'USERS',k:'list',g:function(){return USERS}},{n:'FLEET',k:'list',g:function(){return FLEET}},
+ {n:'DLOG',k:'list',g:function(){return DLOG}},{n:'VCHK',k:'list',g:function(){return VCHK},mk:function(){VCHK=[];return VCHK}},
+ {n:'att',k:'rootmap',g:function(){return att}},{n:'VINFO',k:'rootmap',g:function(){return VINFO}},{n:'VOIL',k:'rootmap',g:function(){return VOIL},mk:function(){VOIL={};return VOIL}},{n:'customItems',k:'rootmap',g:function(){return customItems}},
+ {n:'VAT',k:'rootvals',g:function(){return VAT}},{n:'VEH',k:'rootvals',g:function(){return VEH}},{n:'FLEETKM',k:'rootvals',max:1,g:function(){return FLEETKM}},
+ {n:'nums',k:'rootvals',max:1,g:function(){var o={};LV_NUMS.forEach(function(n){o[n]=lvNum(n)});return o},put:function(k,v){if(typeof v==='number'&&v>lvNum(k))lvSetNum(k,v)}},
+ {n:'ERP',k:'obj',g:function(){return ERP}},{n:'AC',k:'obj',g:function(){return AC}},{n:'ZREG',k:'obj',g:function(){return ZREG}},{n:'QT',k:'obj',g:function(){return QT}},{n:'SO',k:'obj',g:function(){return SO}},
+ {n:'PC',k:'obj',g:function(){return PC}},{n:'MX',k:'obj',g:function(){return MX}},{n:'CO',k:'obj',g:function(){return CO}},{n:'TEAM',k:'obj',g:function(){return TEAM}},{n:'HELP',k:'obj',g:function(){return HELP}},
+ {n:'VIO',k:'obj',g:function(){return VIO}},{n:'INT',k:'obj',g:function(){return INT}},{n:'DSW',k:'obj',g:function(){return DSW}},{n:'CPO',k:'obj',g:function(){return CPO}}];
+var LV_BY={};LIVE.shape['USERS/']={fn:function(r){return String(r.id)},f:'id'};LV_DOCS.forEach(function(d){LV_BY[d.n]=d});
+/* lists that the app fills newest first */
+var LV_FRONT={tickets:1,prs:1,pos:1,prHist:1,invoices:1,pyRuns:1,expenses:1,'CPO/list':1,'INT/log':1,'MX/kb':1,'ERP/leads':1,'ERP/leaves':1,'ERP/fa':1,'ERP/counts':1};
+var LV_CAND=['id','code','sku','plate','doc','no','at'],LV_COMP={DLOG:['tid','in'],VCHK:['tid','date'],priceHist:['sku','supplier','d'],pm:['asset','d'],prHist:['sku','at']};
+function lvP(doc,key,id){return id==null?doc+LV_SEP+key:doc+LV_SEP+key+LV_SEP+id}
+function lvHash(s){var h1=0xdeadbeef,h2=0x41c6ce57;for(var i=0;i<s.length;i++){var c=s.charCodeAt(i);h1=Math.imul(h1^c,2654435761);h2=Math.imul(h2^c,1597334677)}h1=Math.imul(h1^(h1>>>16),2246822507)^Math.imul(h2^(h2>>>13),3266489909);h2=Math.imul(h2^(h2>>>16),2246822507)^Math.imul(h1^(h1>>>13),3266489909);return (4294967296*(2097151&h2)+(h1>>>0)).toString(16)}
+/* big pictures and videos are sent once and then named by a short code */
+function lvTok(s){var t=LIVE.d2t.get(s);if(t)return t;t='~b_'+lvHash(s)+'_'+s.length;LIVE.d2t.set(s,t);LIVE.t2d[t]=s;return t}
+function lvRep(k,v){if(typeof v==='string'&&v.length>1500&&v.charCodeAt(0)===100&&v.indexOf('data:')===0)return lvTok(v);return v}
+function lvSer(x){return JSON.stringify(x,lvRep)}
+function lvSerRec(doc,rec){if(doc==='USERS'){var o={};Object.keys(rec).forEach(function(k){if(k!=='pw'&&k!=='pwPlain'&&k!=='pwAt'&&k.charAt(0)!=='_')o[k]=rec[k]});return lvSer(o)}return lvSer(rec)}
+function lvDe(x){if(typeof x==='string'){return x.charCodeAt(0)===126&&x.indexOf('~b_')===0&&LIVE.t2d[x]?LIVE.t2d[x]:x}if(Array.isArray(x)){for(var i=0;i<x.length;i++)x[i]=lvDe(x[i]);return x}if(x&&typeof x==='object'){for(var k in x)x[k]=lvDe(x[k]);return x}return x}
+function lvMax(k,v){return (typeof v==='number'&&/^(n|sn|[A-Za-z]+N)$/.test(k))||k==='rcSeq'}
+function lvIdFn(doc,key,arr,hint){var sk=doc+'/'+key,sh=LIVE.shape[sk];if(sh!==undefined)return sh?sh.fn:null;
+ var comp=LV_COMP[doc];if(comp&&key===''){var fc=function(r){return comp.map(function(f){return r[f]}).join('|')};LIVE.shape[sk]={fn:fc};return fc}
+ var rows=arr&&arr.length?arr:(hint?[hint]:[]);if(!rows.length)return null;
+ for(var i=0;i<LV_CAND.length;i++){var f=LV_CAND[i];if(rows.every(function(r){return r&&typeof r==='object'&&r[f]!=null&&r[f]!==''})&&new Set(rows.map(function(r){return String(r[f])})).size===rows.length){var fn=function(r){return String(r[f])};LIVE.shape[sk]={fn:fn,f:f};return fn}}
+ if(arr&&arr.length){LIVE.shape[sk]=null}return null}
+function lvEnum(d,first){var root=d.g(),rows=new Map(),vals=new Map(),conts={};if(root==null)return {rows:rows,vals:vals,conts:conts};
+ var addRows=function(key,arr){var fn=lvIdFn(d.n,key,arr);if(!fn){if(arr.length||LIVE.shape[d.n+'/'+key]===null)vals.set(lvP(d.n,key),{v:arr,key:key});return}conts[key]=arr;var list=first&&LV_FRONT[key===''?d.n:d.n+'/'+key]?arr.slice().reverse():arr;list.forEach(function(r){var id=fn(r);rows.set(lvP(d.n,key,id),{rec:r,key:key,id:id})})};
+ if(d.k==='list')addRows('',root);
+ else if(d.k==='rootmap'){conts['']=root;Object.keys(root).forEach(function(id){var r=root[id];if(r&&typeof r==='object'&&!Array.isArray(r))rows.set(lvP(d.n,'',id),{rec:r,key:'',id:id});else vals.set(lvP(d.n,id),{v:r,key:id})})}
+ else if(d.k==='rootvals')Object.keys(root).forEach(function(k){vals.set(lvP(d.n,k),{v:root[k],key:k,max:d.max||lvMax(k,root[k])})});
+ else Object.keys(root).forEach(function(k){var v=root[k];if(Array.isArray(v))addRows(k,v);else vals.set(lvP(d.n,k),{v:v,key:k,max:lvMax(k,v)})});
+ return {rows:rows,vals:vals,conts:conts}}
+/* what is different from the last copy the server confirmed */
+function lvDiff(first){var out=[],sus=0;
+ LV_DOCS.forEach(function(d){if(LIVE.skip[d.n])return;var e=lvEnum(d,first),pre=d.n+LV_SEP;
+  e.rows.forEach(function(o,p){var json=lvSerRec(d.n,o.rec),b=LIVE.base.rows[p];if(b===json)return;
+   if(b===undefined){out.push({op:'row',doc:d.n,key:o.key,id:o.id,set:JSON.parse(json),isNew:true,_p:p,_j:json});return}
+   var bo=JSON.parse(b),co=JSON.parse(json),set={},unset=[],any=false;
+   Object.keys(co).forEach(function(f){if(JSON.stringify(co[f])!==JSON.stringify(bo[f])){set[f]=co[f];any=true}});Object.keys(bo).forEach(function(f){if(!(f in co)){unset.push(f);any=true}});
+   if(any)out.push({op:'row',doc:d.n,key:o.key,id:o.id,set:set,unset:unset,_p:p,_j:json})});
+  var gone=[],nb=0;Object.keys(LIVE.base.rows).forEach(function(p){if(p.indexOf(pre)!==0)return;nb++;if(!e.rows.has(p)){var ps=p.split(LV_SEP);if(e.conts[ps[1]]||d.k==='rootmap')gone.push({op:'del',doc:d.n,key:ps[1],id:ps[2],_p:p})}});
+  if(gone.length>15&&gone.length>nb*0.5){sus+=gone.length}else gone.forEach(function(g){out.push(g)});
+  e.vals.forEach(function(o,p){var json=lvSer(o.v);if(json===undefined)return;if(LIVE.base.vals[p]===json)return;out.push({op:'val',doc:d.n,key:o.key,v:JSON.parse(json),max:!!o.max,_p:p,_j:json})})});
+ return {list:out,suspicious:sus}}
+/* ---- talking to the server ---- */
+function lvApi(path,body,method){var o={method:method||(body?'POST':'GET'),headers:{'Authorization':'Bearer '+LIVE.token},cache:'no-store'};if(body!==undefined){o.headers['Content-Type']='application/json';o.body=typeof body==='string'?body:JSON.stringify(body)}
+ return fetch(path,o).then(function(r){if(r.status===401&&LIVE.token){lvExpired();return Promise.reject(new Error('signed out'))}return r.json().catch(function(){return {}}).then(function(j){if(!r.ok){var e=new Error(j.error||('Server '+r.status));e.status=r.status;throw e}return j})})}
+function lvExpired(){if(!LIVE.ready)return;LIVE.ready=false;LIVE.token='';try{localStorage.removeItem('sp-token')}catch(e){}toast(tr('Please sign in again.'));A.logout()}
+function lvBlobs(list){var need=[];list.forEach(function(c){var s=JSON.stringify(c.set||c.v||'');var m=s.match(/~b_[0-9a-f]+_\d+/g);if(m)m.forEach(function(t){if(!LIVE.blobUp[t]&&need.indexOf(t)<0)need.push(t)})});
+ return need.reduce(function(pr,t){return pr.then(function(){var data=LIVE.t2d[t];if(!data){LIVE.blobUp[t]=1;return}return lvApi('/api/blob/'+t,data,'PUT').then(function(){LIVE.blobUp[t]=1})})},Promise.resolve())}
+function lvFetchBlobs(text){var m=text.match(/~b_[0-9a-f]+_\d+/g)||[],need=[];m.forEach(function(t){if(!LIVE.t2d[t]&&need.indexOf(t)<0)need.push(t)});
+ var one=function(t){return fetch('/api/blob/'+t,{headers:{'Authorization':'Bearer '+LIVE.token}}).then(function(r){return r.ok?r.text():''}).then(function(d){if(d){LIVE.t2d[t]=d;LIVE.d2t.set(d,t);LIVE.blobUp[t]=1}})};
+ var q=need.slice(),run=function(){var t=q.shift();return t?one(t).then(run):Promise.resolve()};return Promise.all([run(),run(),run(),run()])}
+function lvPush(first){var df=lvDiff(first);if(df.suspicious)LIVE.resync=1;var list=df.list;if(!list.length)return Promise.resolve(0);
+ var chunks=[];for(var i=0;i<list.length;i+=250)chunks.push(list.slice(i,i+250));var total=0;
+ return chunks.reduce(function(pr,ch){return pr.then(function(){return lvBlobs(ch)}).then(function(){return lvApi('/api/push',{client:LIVE.client,changes:ch.map(function(c){var o={op:c.op,doc:c.doc,key:c.key};if(c.id!=null)o.id=c.id;if(c.set)o.set=c.set;if(c.unset&&c.unset.length)o.unset=c.unset;if(c.isNew)o.isNew=1;if(c.op==='val'){o.v=c.v;o.max=c.max}return o})})}).then(function(res){
+   var bad={};(res.conflicts||[]).forEach(function(c){bad[lvP(c[0],c[1],c[2])]=1});(res.denied||[]).forEach(function(n){LIVE.skip[n]=1});
+   ch.forEach(function(c){if(bad[c._p]||LIVE.skip[c.doc])return;if(c.op==='del')delete LIVE.base.rows[c._p];else if(c.op==='val')LIVE.base.vals[c._p]=c._j;else LIVE.base.rows[c._p]=c._j});
+   LIVE.lastRev=res.rev;total+=res.applied||0;if(res.conflicts&&res.conflicts.length)LIVE.conflict=res.conflicts.length})},Promise.resolve()).then(function(){return total})}
+function lvCont(d,key,create){var root=d.g();if(d.k==='list'){if(root==null&&create&&d.mk)root=d.mk();return root}if(d.k==='rootmap'){if(root==null&&create&&d.mk)root=d.mk();return root}if(root==null)return null;var a=root[key];if(!Array.isArray(a)&&create){a=root[key]=[]}return a}
+function lvPutVal(d,key,v){if(d.put){d.put(key,v);return}var root=d.g();if(root==null)return;if(d.k==='list'){if(Array.isArray(v)&&Array.isArray(root)){root.length=0;v.forEach(function(x){root.push(x)})}return}if(d.k==='rootmap'||d.k==='rootvals'||d.k==='obj'){if(d.max&&typeof v==='number'&&typeof root[key]==='number')v=Math.max(v,root[key]);root[key]=v}}
+function lvFix(){Object.keys(att).forEach(function(k){(att[k].hist||[]).forEach(function(h){if(typeof h.d==='string')h.d=new Date(h.d)})});tickets.forEach(function(t){if(!t.date)t.date=isoDay(0)})}
+/* the full copy from the server replaces what this screen has */
+function lvFull(st,onlyUsers){LIVE.base={rows:{},vals:{}};
+ LV_DOCS.forEach(function(d){if(onlyUsers&&d.n!=='USERS')return;var dd=st.docs[d.n]||{rows:{},vals:{}};if(LIVE.skip[d.n])return;
+  var front=function(key){return LV_FRONT[key===''?d.n:d.n+'/'+key]};
+  var fillRows=function(arr,rows,key){var sh=LIVE.shape[d.n+'/'+key],recs=rows.map(function(x){var r=lvDe(x.d);if(sh&&sh.f&&r[sh.f]==null)r[sh.f]=x.id;return r});if(front(key))recs.reverse();arr.length=0;recs.forEach(function(r){arr.push(r)})};
+  if(d.k==='list'){var arr=lvCont(d,'',true);if(dd.vals['']!==undefined)lvPutVal(d,'',lvDe(dd.vals['']));else if(arr){var rows=(dd.rows['']||[]);if(rows.length||lvIdFn(d.n,'',arr,null))fillRows(arr,rows,'')}}
+  else if(d.k==='rootmap'){var root=lvCont(d,'',true);if(root){Object.keys(root).forEach(function(k){delete root[k]});(dd.rows['']||[]).forEach(function(x){root[x.id]=lvDe(x.d)});Object.keys(dd.vals).forEach(function(k){root[k]=lvDe(dd.vals[k])})}}
+  else if(d.k==='rootvals'){Object.keys(dd.vals).forEach(function(k){lvPutVal(d,k,lvDe(dd.vals[k]))})}
+  else{var root2=d.g();Object.keys(dd.rows).forEach(function(key){var a=lvCont(d,key,true);if(a)fillRows(a,dd.rows[key],key)});Object.keys(dd.vals).forEach(function(k){lvPutVal(d,k,lvDe(dd.vals[k]))});
+   Object.keys(root2).forEach(function(k){var v=root2[k];if(Array.isArray(v)&&!dd.rows[k]&&dd.vals[k]===undefined&&v.length&&lvIdFn(d.n,k,v))v.length=0})}});
+ lvFix();
+ /* what this screen now holds is what the server holds */
+ LV_DOCS.forEach(function(d){if(LIVE.skip[d.n]||(onlyUsers&&d.n!=='USERS'))return;var e=lvEnum(d);e.rows.forEach(function(o,p){LIVE.base.rows[p]=lvSerRec(d.n,o.rec)});e.vals.forEach(function(o,p){var j=lvSer(o.v);if(j!==undefined)LIVE.base.vals[p]=j})})}
+function lvApplyOne(c){var d=LV_BY[c.doc];if(!d||LIVE.skip[c.doc])return;var p=lvP(c.doc,c.key,c.id);
+ if(c.op==='val'){var vv=lvDe(JSON.parse(JSON.stringify(c.v))),json=lvSer(vv),root=d.g(),cur;
+  if(d.k==='list')cur=c.key===''?root:undefined;else if(d.put)cur=undefined;else cur=root?root[c.key]:undefined;
+  var cj=cur===undefined?undefined:lvSer(cur),dirty=LIVE.base.vals[p]!==undefined&&cj!==undefined&&cj!==LIVE.base.vals[p];
+  if(!dirty||c.max)lvPutVal(d,c.key,vv);LIVE.base.vals[p]=json;LIVE.ui=1;return}
+ if(c.op==='del'){var a=lvCont(d,c.key,false);if(!a)return;var fn=d.k==='rootmap'?null:lvIdFn(c.doc,c.key,a);var idx=d.k==='rootmap'?-1:a.findIndex(function(r){return fn(r)===c.id});
+  var loc=d.k==='rootmap'?a[c.id]:a[idx],b=LIVE.base.rows[p];if(loc&&b!==undefined&&lvSerRec(c.doc,loc)===b){if(d.k==='rootmap')delete a[c.id];else a.splice(idx,1)}delete LIVE.base.rows[p];LIVE.ui=1;return}
+ var arr=lvCont(d,c.key,true);if(!arr)return;var isMap=d.k==='rootmap',fn2=isMap?null:lvIdFn(c.doc,c.key,arr,c.set);
+ if(!isMap&&!fn2){var f0=LV_CAND.find(function(f){return c.set&&c.set[f]!=null&&String(c.set[f])===c.id});if(f0){fn2=function(r){return String(r[f0])};LIVE.shape[c.doc+'/'+c.key]={fn:fn2,f:f0}}else return}
+ var rec=isMap?arr[c.id]:arr.find(function(r){return fn2(r)===c.id}),bo=LIVE.base.rows[p]!==undefined?JSON.parse(LIVE.base.rows[p]):null;
+ var set=lvDe(JSON.parse(JSON.stringify(c.set||{})));
+ if(!rec){var nr=set;var shn=LIVE.shape[c.doc+'/'+c.key];if(shn&&shn.f&&nr[shn.f]==null)nr[shn.f]=c.id;if(isMap)arr[c.id]=nr;else if(LV_FRONT[c.key===''?c.doc:c.doc+'/'+c.key])arr.unshift(nr);else arr.push(nr);LIVE.base.rows[p]=lvSerRec(c.doc,nr);LIVE.ui=1;return}
+ if(!bo)bo=JSON.parse(lvSerRec(c.doc,rec));
+ Object.keys(set).forEach(function(f){var lj=JSON.stringify(rec[f],lvRep),bj=bo.hasOwnProperty(f)?JSON.stringify(bo[f]):undefined;if(lj===bj||lj===undefined&&bj===undefined)rec[f]=set[f];bo[f]=JSON.parse(JSON.stringify(set[f],lvRep))});
+ (c.unset||[]).forEach(function(f){var lj=JSON.stringify(rec[f],lvRep),bj=bo.hasOwnProperty(f)?JSON.stringify(bo[f]):undefined;if(lj===bj)delete rec[f];delete bo[f]});
+ LIVE.base.rows[p]=JSON.stringify(bo);LIVE.ui=1}
+function lvPull(){return lvApi('/api/changes?since='+LIVE.rev).then(function(res){
+  var txt=JSON.stringify(res);return lvFetchBlobs(txt).then(function(){
+   if(res.full){lvFull(res);LIVE.ui=1}else res.changes.forEach(lvApplyOne);
+   LIVE.rev=res.rev;lvFix();if(LIVE.ui)lvRepaint()})})}
+function lvRepaint(){LIVE.ui=0;var a=document.activeElement,typing=a&&/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)&&!/^(button|checkbox|radio|file|range|submit)$/.test(a.type||'');
+ if(typing){clearTimeout(LIVE.rp);LIVE.rp=setTimeout(function(){LIVE.ui=1;lvRepaint()},1500);return}
+ if(state.user){var u=userById(state.user.id);if(u&&u!==state.user){var pw=state.user.pw;state.user=u;if(pw)u.pw=pw}}render()}
+function lvCycle(){if(!LIVE.on||!LIVE.ready)return;if(LIVE.busy){LIVE.again=true;return}LIVE.busy=true;
+ lvPush(false).then(function(n){return lvPull().then(function(){return n})}).then(function(){if(LIVE.conflict){LIVE.conflict=0;return lvResync().then(function(){toast(tr('Someone saved at the same moment. Please do your last step again.'))})}if(LIVE.resync){LIVE.resync=0;return lvResync()}if(!LIVE.net){LIVE.net=true;toast(tr('Back online'))}},function(e){if(e&&e.message==='signed out')return;if(LIVE.net){LIVE.net=false;toast(tr('No connection. Your changes are kept and will be sent when it is back.'))}if(e&&e.status&&e.status<500)toast(tr(e.message))}).then(function(){LIVE.busy=false;if(LIVE.again){LIVE.again=false;lvKick(150)}})}
+function lvResync(){return lvApi('/api/state').then(function(st){return lvFetchBlobs(JSON.stringify(st)).then(function(){lvFull(st);LIVE.rev=st.rev;LIVE.ui=1;lvRepaint()})})}
+function lvKick(ms){clearTimeout(LIVE.timer);LIVE.timer=setTimeout(lvCycle,ms==null?300:ms)}
+function lvEvents(){if(LIVE.es){try{LIVE.es.close()}catch(e){}}if(!window.EventSource)return;var es=new EventSource('/api/events?token='+encodeURIComponent(LIVE.token));LIVE.es=es;
+ es.addEventListener('rev',function(e){var r=+e.data;if(r>LIVE.rev)lvKick(0)});es.onopen=function(){lvKick(0)};es.onerror=function(){}}
+/* first sign-in on an empty server: the sample records on this screen become the starting records */
+function lvInitial(me){return lvApi('/api/state').then(function(st){var has=Object.keys(st.docs).some(function(k){return k!=='USERS'});
+  return lvFetchBlobs(JSON.stringify(st)).then(function(){
+   if(!has){if(me.role!=='admin'){var e=new Error('The server has no records yet. An admin must sign in first.');e.status=409;throw e}
+    lvFull(st,true);LIVE.rev=st.rev;return lvPush(true).then(function(){if(LIVE.lastRev)LIVE.rev=LIVE.lastRev})}
+   lvFull(st);LIVE.rev=st.rev})}).then(function(){LIVE.ready=true;lvEvents()})}
+function lvStop(){LIVE.ready=false;if(LIVE.es){try{LIVE.es.close()}catch(e){}LIVE.es=null}}
+function lvHook(){var r0=render;render=function(){r0.apply(this,arguments);if(LIVE.on&&LIVE.ready)lvKick(350)};setInterval(function(){if(LIVE.on&&LIVE.ready)lvKick(0)},4000);window.addEventListener('online',function(){lvKick(0)});document.addEventListener('visibilitychange',function(){if(!document.hidden)lvKick(0)});
+ var ou=usersSave;usersSave=function(){ou();if(!LIVE.on)return;USERS.forEach(function(u){if(u.pwPlain&&!u._sending&&u.id!==(state.user&&state.user.id)){u._sending=1;var pw=u.pwPlain;lvKick(0);setTimeout(function(){var go=function(n){return lvApi('/api/users/password',{id:u.id,password:pw}).catch(function(e){if(n<3&&e.status===404)return new Promise(function(r){setTimeout(r,800)}).then(function(){return go(n+1)});throw e})};go(0).then(function(){delete u.pwPlain;delete u.pw;delete u._sending},function(e){delete u._sending;toast(tr(e.message))})},900)}})};
+ var ol=A.login;A.login=function(){if(!LIVE.on)return ol.apply(this,arguments);var l=state.login,eu=$('#lg-u'),ep=$('#lg-p');if(eu)l.u=eu.value;if(ep)l.p=ep.value;var un=(l.u||'').trim(),pw=l.p||'';if(l.wait)return;l.wait=1;l.err='';
+  fetch('/api/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username:un,password:pw})}).then(function(r){return r.json().then(function(j){if(!r.ok)throw new Error(j.error||'Sign-in failed');return j})}).then(function(res){LIVE.token=res.token;try{localStorage.setItem('sp-token',res.token)}catch(e){}return lvInitial(res.user).then(function(){var u=userById(res.user.id);if(!u){throw new Error('Your account is not on this server yet.')}u.pw=pwHash(u.id,pw);l.wait=0;l.p=pw;ol();lvKick(200)})}).catch(function(e){l.wait=0;l.p='';l.err=e.message||'Sign-in failed';LIVE.token='';try{localStorage.removeItem('sp-token')}catch(x){}lvStop();render()})};
+ var olo=A.logout;A.logout=function(){lvStop();LIVE.token='';try{localStorage.removeItem('sp-token')}catch(e){}return olo.apply(this,arguments)};
+ var op=A.pwSave;A.pwSave=function(){if(!LIVE.on)return op.apply(this,arguments);var f=state.pw,u=state.user;if(!f||!u)return;var ec=$('#pw-cur'),en=$('#pw-new'),ef=$('#pw-cf');if(ec)f.cur=ec.value;if(en)f.nw=en.value;if(ef)f.cf=ef.value;
+  var bad=function(m){f.err=m;render()};if(f.nw.length<8||!/[A-Za-z]/.test(f.nw)||!/[0-9]/.test(f.nw))return bad('At least 8 characters with a letter and a number');if(f.nw===f.cur)return bad('The new password must be different');if(f.nw!==f.cf)return bad('Passwords do not match');
+  lvApi('/api/password',{current:f.cur,password:f.nw}).then(function(){u.pw=pwHash(u.id,f.nw);audit('Changed own password',u.username,'(password not recorded)');state.pw=null;toast(tr('Password changed'));render()},function(e){bad(e.message==='Current password is wrong'?'Current password is wrong':e.message)})}}
+function liveBoot(){var done=false,alone=function(){if(done)return;done=true;recStart()},t=setTimeout(alone,3500);
+ if(!/^https?:$/.test(location.protocol))return alone();
+ fetch('/api/health',{cache:'no-store'}).then(function(r){return r.ok?r.json():Promise.reject()}).then(function(h){if(done||!h||h.name!=='ServicePro')throw 0;done=true;clearTimeout(t);LIVE.on=true;state.user=null;lvHook();
+   var tok=null;try{tok=localStorage.getItem('sp-token')}catch(e){}
+   var show=function(){render()};
+   if(!tok)return show();LIVE.token=tok;
+   return lvApi('/api/me').then(function(me){return lvInitial(me.user).then(function(){var u=userById(me.user.id);if(u){state.user=u;state.page='dashboard'}show();lvKick(300)})}).catch(function(){LIVE.token='';try{localStorage.removeItem('sp-token')}catch(e){}show()})}).catch(function(){alone()})}
+[['Please sign in again.','الرجاء تسجيل الدخول مجدداً.','براہ کرم دوبارہ سائن ان کریں۔'],['Someone saved at the same moment. Please do your last step again.','حفظ شخص آخر في نفس اللحظة. أعد آخر خطوة.','کسی اور نے اسی لمحے محفوظ کیا۔ آخری قدم دوبارہ کریں۔'],['Back online','عاد الاتصال','کنکشن بحال'],['No connection. Your changes are kept and will be sent when it is back.','لا يوجد اتصال. تغييراتك محفوظة وستُرسل عند عودته.','کنکشن نہیں۔ آپ کی تبدیلیاں محفوظ ہیں اور واپسی پر بھیجی جائیں گی۔'],['Wrong username or password.','اسم المستخدم أو كلمة المرور غير صحيحة.','غلط صارف نام یا پاس ورڈ۔']].forEach(function(x){if(!AR[x[0]])AR[x[0]]=x[1];if(!UR[x[0]])UR[x[0]]=x[2]});
 /* ---------- saved records: everything that is not kept elsewhere is saved in this browser and brought back after a reload ---------- */
 function recData(){return {priceHist:priceHist,techs:techs,assets:assets,machineParts:machineParts,customers:customers,tickets:tickets,contracts:contracts,pm:pm,parts:parts,prs:prs,pos:pos,prHist:prHist,invoices:invoices,stockReqs:stockReqs,suppliers:suppliers,svcItems:svcItems,bankTx:bankTx,notifs:notifs,emps:emps,pyRuns:pyRuns,expenses:expenses,exRec:exRec,ERP:ERP,customItems:customItems,VAT:VAT,outbox:outbox,tracks:tracks,att:att,VINFO:VINFO,VEH:VEH,astN:astN,woN:woN,poN:poN,invN:invN,prN:prN,brN:brN,supN:supN,payN:payN,srN:srN,btN:btN,nfN:nfN,pyN:pyN,eN:eN,exN:exN,exRN:exRN,pfN:pfN,hN:hN,VOIL:VOIL}}
 function recApply(d,sameDay,savedDay){
@@ -6246,6 +6394,7 @@ function recStart(){
  var off=function(){if(done)return;go();toast(tr('This browser cannot save records. Changes will be lost on reload.'))};
  var slow=setTimeout(off,5000);
  try{recOpen().then(function(db){REC.db=db;return recRead()}).then(function(rec){if(done)return;clearTimeout(slow);if(rec&&rec.data){recApply(rec.data,rec.day===isoDay(0),rec.day);REC.rev=rec.rev}REC.on=true;go()}).catch(function(){clearTimeout(slow);off()})}catch(e){clearTimeout(slow);off()}}
-supSeed();seedStockReq();pcReapply();fsApply();recStart();
+supSeed();seedStockReq();pcReapply();fsApply();liveBoot();
+try{if('serviceWorker' in navigator&&/^https?:$/.test(location.protocol)&&location.hostname!=='127.0.0.1'||(location.hostname==='127.0.0.1'&&location.port==='8090'))navigator.serviceWorker.register('/sw.js').catch(function(){})}catch(e){}
 })();
 </script>

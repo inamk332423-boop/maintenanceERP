@@ -1,0 +1,13 @@
+{
+  "appId": "com.servicepro.app",
+  "appName": "ServicePro",
+  "webDir": "www",
+  "server": {
+    "androidScheme": "https",
+    "cleartext": true,
+    "allowNavigation": ["*"]
+  },
+  "android": {
+    "allowMixedContent": true
+  }
+}

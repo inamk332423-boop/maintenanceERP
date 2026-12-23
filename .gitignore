@@ -1,0 +1,8 @@
+server/data/
+node_modules/
+*.keystore
+*.jks
+mobile/android/app/build/
+mobile/android/.gradle/
+mobile/android/build/
+mobile/node_modules/

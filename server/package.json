@@ -1,0 +1,9 @@
+{
+  "name": "servicepro-server",
+  "version": "1.0.0",
+  "private": true,
+  "description": "ServicePro live server: shared data, sign-in and the web app for office and technician phones",
+  "main": "server.js",
+  "engines": { "node": ">=18" },
+  "scripts": { "start": "node server.js", "demo": "set DEMO_USERS=1&& node server.js" }
+}
