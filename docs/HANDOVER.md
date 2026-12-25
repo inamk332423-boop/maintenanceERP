@@ -63,5 +63,5 @@ Each new request becomes a **job sheet** (status *New*, no technician) shown to 
 * Two people creating a record with the same number at the same moment: the second is asked to repeat the step.
 * The server controls **who may open or change which part** (technicians cannot see accounts, payroll or quotations) and the rules above. Calculations run inside the app, so give admin access only to people you trust.
 * Demo accounts and sample data exist only when you choose them. Never run the server with `DEMO_USERS=1` for real use.
-* The Android file is signed with a development key: fine for installing on your own phones, not for the Play Store (that needs your own release key).
+* The `ServicePro.apk` in the repository is signed with a development key. For the client use your own key: see `mobile/RELEASE.md`. Entering real data: see `docs/DATA-ENTRY.md`.
 * Not yet tested on real phones or a real host: Android background tracking, iPhone alerts over HTTPS, the Docker/Ubuntu kit and the client portal links against the real PACC and Zycus systems.

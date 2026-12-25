@@ -1,5 +1,10 @@
 apply plugin: 'com.android.application'
 
+// Release signing: read from mobile/keystore.properties (never committed). See mobile/RELEASE.md
+def keyProps = new Properties()
+def keyFile = rootProject.file('../keystore.properties')
+if (keyFile.exists()) { keyFile.withInputStream { keyProps.load(it) } }
+
 android {
     namespace "com.servicepro.app"
     compileSdk rootProject.ext.compileSdkVersion
@@ -16,8 +21,19 @@ android {
             ignoreAssetsPattern '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
         }
     }
+    signingConfigs {
+        if (keyFile.exists()) {
+            release {
+                storeFile rootProject.file('../' + keyProps['storeFile'])
+                storePassword keyProps['storePassword']
+                keyAlias keyProps['keyAlias']
+                keyPassword keyProps['keyPassword']
+            }
+        }
+    }
     buildTypes {
         release {
+            if (keyFile.exists()) { signingConfig signingConfigs.release }
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
         }
