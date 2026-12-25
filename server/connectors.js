@@ -174,7 +174,7 @@ module.exports = function start(api) {
 
   /* ---- what the server calls ---- */
   return {
-    status: () => CFG.portals.map(p => Object.assign({ id: p.id, name: p.name, enabled: p.enabled, readerOn: !!(p.reader && p.reader.enabled), inboundPath: '/api/inbound/' + p.id }, state(p.id))),
+    status: () => CFG.portals.map(p => { const mine = Object.entries(SEEN).filter(([k]) => k.startsWith(p.id + '|')); const st = state(p.id); if (!st.created) st.created = mine.length; if (!st.lastOk && mine.length) st.lastOk = Math.max(...mine.map(([, v]) => v.at)); return Object.assign({ id: p.id, name: p.name, enabled: p.enabled, readerOn: !!(p.reader && p.reader.enabled), inboundPath: '/api/inbound/' + p.id, key: p.key }, st); }),
     portal: id => CFG.portals.find(p => p.id === id),
     reload: () => { CFG = read(cfgFile, CFG); schedule(); },
     inbound: (id, k, body) => {

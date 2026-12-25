@@ -18,7 +18,7 @@ set ADMIN_PASSWORD=ChooseAStrongOne1
 node server.js
 ```
 
-Open `http://localhost:8080`. Sign in as **admin**. The first time, the sample records on that screen become the company's starting records. After that every change is saved on the server and sent to every signed-in device within a second or two.
+Open `http://localhost:8080`. Sign in as **admin**. The first time, a box asks how to start: **OK = empty records** (for a real company) or **Cancel = the sample demo records** (for trials). After that every change is saved on the server and sent to every signed-in device within a second or two.
 
 Settings (environment variables): `PORT` (8080), `ADMIN_PASSWORD` (if not set, a random one is printed on the first start), `DATA_DIR` (where records are kept, default `server/data`), `TOKEN_SECRET` (kept automatically in the data folder), `DEMO_USERS=1` (adds the sample office and technician accounts with simple passwords – for trials only, never for real use).
 
@@ -64,3 +64,9 @@ Settings are in `<data folder>/connectors.json` (created on first start, with on
 3. **Run now**: an admin can call `POST /api/connectors/pacc/run`; `GET /api/connectors` shows when each portal last worked and the last error.
 
 Restart the server after editing `connectors.json`. Keep that file private: it holds the portal keys and any portal password.
+
+## 6. More settings and safety
+
+`TRUST_PROXY=1` (behind Caddy/nginx, so sign-in limits use the real address), `HTTPS=1` (adds the secure-connection header), `CORS_ORIGIN` (only if another web address must call the API; off by default).  
+A copy of records, accounts and settings is saved every day in `<data>/backups` (last 14 days). Also copy the whole data folder regularly (`deploy/backup.sh`).  
+Installing on a hosting server: see `deploy/README.md`. Day-to-day guide for the administrator: `docs/HANDOVER.md`.

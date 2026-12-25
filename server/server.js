@@ -39,7 +39,8 @@ if (!SECRET) {
   if (!SECRET) { SECRET = crypto.randomBytes(32).toString('hex'); fs.writeFileSync(secretFile, SECRET, { mode: 0o600 }); }
 }
 const sign = s => crypto.createHmac('sha256', SECRET).update(s).digest('base64url');
-const makeToken = (u) => { const p = b64u(JSON.stringify({ id: u.id, exp: Date.now() + 30 * 864e5 })); return p + '.' + sign(p); };
+const pwStamp = id => (AUTH.users[id] && AUTH.users[id].at) || 0;
+const makeToken = (u) => { const p = b64u(JSON.stringify({ id: u.id, pa: pwStamp(u.id), exp: Date.now() + 30 * 864e5 })); return p + '.' + sign(p); };
 const readToken = t => { if (!t || typeof t !== 'string') return null; const [p, s] = t.split('.'); if (!p || !s || sign(p) !== s) return null; try { const o = JSON.parse(Buffer.from(p, 'base64url').toString()); return o.exp > Date.now() ? o : null; } catch (e) { return null; } };
 
 /* ---------- data: everything is a path -> item ---------- */
@@ -65,6 +66,7 @@ function load() {
   logFd = fs.openSync(logFile, 'a');
 }
 function snapshot() {
+  try { if (fs.existsSync(snapFile)) fs.copyFileSync(snapFile, snapFile + '.prev'); } catch (e) {}
   writeJsonAtomic(snapFile, { rev, items: [...items.entries()] });
   fs.closeSync(logFd); fs.writeFileSync(logFile, ''); logFd = fs.openSync(logFile, 'a'); sinceSnap = 0;
 }
@@ -131,6 +133,7 @@ const publicUser = u => ({ id: u.id, name: u.name, username: u.username, role: u
 const tokenUser = req => {
   const h = req.headers.authorization || '', q = new URL(req.url, 'http://x').searchParams.get('token');
   const t = readToken(h.startsWith('Bearer ') ? h.slice(7) : q); if (!t) return null;
+  if ((t.pa || 0) !== pwStamp(t.id)) return null; /* a changed password signs the old devices out */
   const u = userById(t.id); return u && u.active !== false ? u : null;
 };
 /* a person who joins the data without a password (a seed or an import) gets one set from the plain value, and the plain value is dropped */
@@ -186,6 +189,7 @@ function fullState(user) {
 
 /* ---------- the API ---------- */
 const loginTries = new Map();
+const clientIp = req => (process.env.TRUST_PROXY === '1' && String(req.headers['x-forwarded-for'] || '').split(',')[0].trim()) || req.socket.remoteAddress;
 function route(req, res, url, body) {
   const m = req.method, p = url.pathname;
   const json = (code, o) => { const s = JSON.stringify(o); res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); res.end(s); };
@@ -194,13 +198,13 @@ function route(req, res, url, body) {
   if (p === '/api/health') return json(200, { ok: true, rev, name: 'ServicePro', setup: [...items.keys()].some(k => !k.startsWith('USERS' + SEP)) });
 
   if (p === '/api/login' && m === 'POST') {
-    const ip = req.socket.remoteAddress, t = loginTries.get(ip) || { n: 0, at: 0 };
+    const ip = clientIp(req) + '|' + String((body || {}).username || '').toLowerCase(), t = loginTries.get(ip) || { n: 0, at: 0 };
     if (t.n >= 8 && Date.now() - t.at < 60000) return fail(429, 'Too many tries. Wait a minute.');
     const b = body || {}, un = String(b.username || '').trim().toLowerCase();
     const u = userRows().find(x => String(x.username || '').toLowerCase() === un);
-    if (!u || !checkPassword(u.id, b.password || '')) { loginTries.set(ip, { n: t.n + 1, at: Date.now() }); return fail(401, 'Wrong username or password.'); }
+    if (!u || !checkPassword(u.id, b.password || '')) { loginTries.set(ip, { n: t.n + 1, at: Date.now() }); log('Failed sign-in for', un, 'from', clientIp(req)); return fail(401, 'Wrong username or password.'); }
     if (u.active === false) return fail(403, 'This account is disabled. Ask an admin.');
-    loginTries.delete(ip);
+    loginTries.delete(ip); log('Sign-in', u.username, 'from', clientIp(req));
     return json(200, { token: makeToken(u), user: publicUser(u) });
   }
 
@@ -275,14 +279,14 @@ function route(req, res, url, body) {
     const b = body || {};
     if (!checkPassword(user.id, b.current || '')) return fail(400, 'Current password is wrong');
     if (String(b.password || '').length < 8) return fail(400, 'Use at least 8 characters');
-    setPassword(user.id, b.password); return json(200, { ok: true });
+    setPassword(user.id, b.password); log('Password changed by', user.username); return json(200, { ok: true, token: makeToken(user) });
   }
   if (p === '/api/users/password' && m === 'POST') {
     if (user.role !== 'admin') return fail(403, 'Only an admin can do this.');
     const b = body || {};
     if (!userById(b.id)) return fail(404, 'No such user');
     if (String(b.password || '').length < 8) return fail(400, 'Use at least 8 characters');
-    setPassword(b.id, b.password); return json(200, { ok: true });
+    setPassword(b.id, b.password); log('Password reset for', b.id, 'by', user.username); return json(200, { ok: true });
   }
   if (p === '/api/export' && m === 'GET') {
     if (user.role !== 'admin') return fail(403, 'Only an admin can do this.');
@@ -310,7 +314,11 @@ function serveStatic(req, res, p) {
 /* ---------- the web server ---------- */
 const server = http.createServer((req, res) => {
   const url = new URL(req.url, 'http://x');
-  res.setHeader('Access-Control-Allow-Origin', '*');
+  if (process.env.CORS_ORIGIN) res.setHeader('Access-Control-Allow-Origin', process.env.CORS_ORIGIN);
+  res.setHeader('X-Frame-Options', 'SAMEORIGIN');
+  res.setHeader('Referrer-Policy', 'no-referrer');
+  res.setHeader('Permissions-Policy', 'camera=(self), microphone=(self), geolocation=(self)');
+  if (process.env.HTTPS === '1' || req.headers['x-forwarded-proto'] === 'https') res.setHeader('Strict-Transport-Security', 'max-age=31536000');
   res.setHeader('Access-Control-Allow-Headers', 'Authorization, Content-Type');
   res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, HEAD, OPTIONS');
   res.setHeader('X-Content-Type-Options', 'nosniff');
@@ -318,7 +326,8 @@ const server = http.createServer((req, res) => {
   if (!url.pathname.startsWith('/api/')) return serveStatic(req, res, url.pathname);
   if (req.method === 'GET' || req.method === 'HEAD' || url.pathname === '/api/events') { try { return route(req, res, url, null); } catch (e) { log('error', e); res.writeHead(500, { 'Content-Type': 'application/json' }); return res.end('{"error":"Server error"}'); } }
   let size = 0; const parts = [];
-  req.on('data', d => { size += d.length; if (size > MAX_BODY) { res.writeHead(413); res.end(); req.destroy(); } else parts.push(d); });
+  const limit = url.pathname.startsWith('/api/blob/') || url.pathname === '/api/push' ? MAX_BODY : 2 * 1024 * 1024;
+  req.on('data', d => { size += d.length; if (size > limit) { res.writeHead(413); res.end(); req.destroy(); } else parts.push(d); });
   req.on('end', () => {
     let body = Buffer.concat(parts).toString('utf8');
     if (url.pathname.startsWith('/api/blob/')) { /* a data URL, as text */ } else { try { body = body ? JSON.parse(body) : {}; } catch (e) { res.writeHead(400, { 'Content-Type': 'application/json' }); return res.end('{"error":"Bad request"}'); } }
@@ -336,4 +345,19 @@ function applyList(list) {
 const CONN = require('./connectors')({ DATA, log, items, P, apply: applyList });
 server.listen(PORT, HOST, () => log('ServicePro server on http://' + (HOST === '0.0.0.0' ? 'localhost' : HOST) + ':' + PORT + '  data: ' + DATA + '  revision ' + rev));
 setInterval(() => { if (sinceSnap > 0) snapshot(); }, 10 * 60 * 1000).unref();
+/* a copy of the records, accounts and settings every day (the last 14 days are kept) in <data>/backups; photos are in <data>/blobs, copy the whole data folder as well */
+function dailyBackup() {
+  try {
+    const day = new Date().toISOString().slice(0, 10), dir = path.join(DATA, 'backups', day);
+    if (fs.existsSync(dir)) return;
+    snapshot(); fs.mkdirSync(dir, { recursive: true });
+    for (const f of ['state.json', 'auth.json', 'connectors.json', 'secret.key']) { const src = path.join(DATA, f); if (fs.existsSync(src)) fs.copyFileSync(src, path.join(dir, f)); }
+    const all = fs.readdirSync(path.join(DATA, 'backups')).sort();
+    for (const old of all.slice(0, Math.max(0, all.length - 14))) fs.rmSync(path.join(DATA, 'backups', old), { recursive: true, force: true });
+    log('Daily backup saved: backups/' + day);
+  } catch (e) { log('Backup failed', e.message); }
+}
+dailyBackup(); setInterval(dailyBackup, 6 * 3600 * 1000).unref();
+process.on('uncaughtException', e => log('Unexpected error (kept running):', e && e.stack || e));
+process.on('unhandledRejection', e => log('Unexpected error (kept running):', e && e.stack || e));
 for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, () => { try { snapshot(); } catch (e) {} process.exit(0); });

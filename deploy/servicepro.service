@@ -1,0 +1,16 @@
+# For a Linux server without Docker (Ubuntu / Debian). Installed by install-ubuntu.sh
+[Unit]
+Description=ServicePro server
+After=network.target
+
+[Service]
+Type=simple
+User=servicepro
+WorkingDirectory=/opt/servicepro
+EnvironmentFile=/etc/servicepro.env
+ExecStart=/usr/bin/node /opt/servicepro/server/server.js
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target
