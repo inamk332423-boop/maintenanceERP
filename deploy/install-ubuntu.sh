@@ -29,6 +29,7 @@ WEB_DIR=/opt/servicepro
 TRUST_PROXY=1
 HTTPS=1
 ADMIN_PASSWORD=$ADMIN_PASSWORD
+PUSH_CONTACT=${PUSH_CONTACT:-mailto:admin@$DOMAIN}
 ENV
 cp "$SRC/deploy/servicepro.service" /etc/systemd/system/servicepro.service
 cat > /etc/caddy/Caddyfile <<CADDY
@@ -45,4 +46,7 @@ CADDY
 systemctl daemon-reload
 systemctl enable --now servicepro
 systemctl restart caddy
+ufw status 2>/dev/null | grep -q "Status: active" && { ufw allow 80/tcp; ufw allow 443/tcp; } || true
+sleep 3
+bash "$SRC/deploy/check.sh" "https://$DOMAIN" || echo "The check did not pass yet. If the domain was just set up, wait a few minutes for the certificate and run: bash deploy/check.sh https://$DOMAIN"
 echo "Done. Open https://$DOMAIN and sign in as admin. Records are kept in /var/lib/servicepro (back it up)."

@@ -22,7 +22,17 @@ It installs Node.js and Caddy (HTTPS), creates the service and starts it. Record
 ## Option C – a Windows machine
 Install Node.js 18+, run `server\start-server.bat`, and put an HTTPS front door in front of port 8080 (for example Caddy, or a company reverse proxy). Without HTTPS, iPhones cannot use camera or location.
 
+## Before you start (checklist)
+1. **Domain name** (e.g. `servicepro.yourcompany.com`) with an *A record* pointing to the server's public IP. Wait until it resolves (`nslookup <domain>`).
+2. **Ports 80 and 443** open on the server and in the cloud provider's firewall. Port 80 is needed to obtain the certificate.
+3. A long **admin password** you will keep safe. Nothing else is needed; there are no demo users unless you ask for them.
+4. Copy this whole project folder to the server (e.g. `scp -r` or `git clone https://github.com/inamk332423-boop/maintenanceERP.git`).
+
 ## After installing
+* Run the check from any computer: `bash deploy/check.sh https://<domain>` (add `ADMIN_PASSWORD='...'` in front to test sign-in too). Every line must say OK.
+* Phones: open `https://<domain>` once in the browser, sign in, and add it to the Home Screen (iPhone: Share > Add to Home Screen). Android: install `mobile/ServicePro.apk`, enter the same address once.
+* **Updating later:** Ubuntu: `git pull` then `sudo bash deploy/update.sh`. Docker: `git pull` then `docker compose up -d --build`.
+* Optional `PUSH_CONTACT=mailto:it@yourcompany.com` (in `.env` or `/etc/servicepro.env`) is the contact shown to phone-alert services.
 * Read `docs/HANDOVER.md`.
 * Set up the nightly copy: `deploy/backup.sh`.
 * `https://<domain>/api/health` must answer `{"ok":true,...}`.
