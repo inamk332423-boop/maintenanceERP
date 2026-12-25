@@ -47,12 +47,21 @@ Each new request becomes a **job sheet** (status *New*, no technician) shown to 
 * **See what happened:** the server prints sign-ins, password changes and portal activity (Docker: `docker compose logs servicepro`; Ubuntu: `journalctl -u servicepro`).
 * **Disk space:** photos and videos grow over time; keep at least 20 GB free.
 
-## 6. Good to know (limits)
+## 6. Live location, alerts and offline use
 
-* The phone needs a connection. If it drops, work already entered stays on the screen and is sent when the signal returns; do not close the app meanwhile. Opening the app with no signal is not supported yet.
-* Alerts reach a technician while the app is open; there are no lock-screen notifications yet.
-* The live map is a demonstration; real vehicle tracking needs a GPS source that is not connected.
+* **Live location:** technicians' phones send their position while they are **on duty** (every few seconds while moving). The office sees them on **Live map** and **Crew**. The server keeps a daily trail in `data/tracks` for 120 days. A technician who has not shared a position is not shown; the map never guesses.
+* **Android app (APK):** keeps sending the position and shows new-job alerts **even when the screen is locked or the app is closed**, as long as the technician is on duty. On first start the phone asks for **Location (Allow all the time)** and **Notifications**; both must be allowed. Some phone makers stop background apps: set the battery of ServicePro to *Unrestricted*.
+* **iPhone (web app):** positions are sent **only while the app is open**; iPhone does not allow more. Lock-screen alerts work when the web app is **added to the Home Screen** and opened over **HTTPS**; tap *Turn on alerts* on the home screen once.
+* **Offline:** the app keeps a saved copy of the company records on the phone. With no signal it still opens, shows that copy, and keeps your entries; they are sent when the signal returns. Signing out wipes that copy from the phone.
+* **Change history:** *Activity log* shows, below the log of this device, who changed what on any device (kept on the server in `data/audit`, one file per month).
+* **Server rules:** a technician cannot change another technician's job, delete jobs, customers or equipment, or edit an issued invoice, even with a modified phone.
+
+## 7. Good to know (limits)
+
+* Alerts and positions need the phone to have data at that moment; nothing is lost while offline, it is sent later.
+* Fleet vehicle tracking without a technician phone needs a GPS box that is not connected.
 * Two people creating a record with the same number at the same moment: the second is asked to repeat the step.
-* The server controls **who may open or change which part** (technicians cannot see accounts, payroll or quotations). Calculations and checks run inside the app, so give admin access only to people you trust.
+* The server controls **who may open or change which part** (technicians cannot see accounts, payroll or quotations) and the rules above. Calculations run inside the app, so give admin access only to people you trust.
 * Demo accounts and sample data exist only when you choose them. Never run the server with `DEMO_USERS=1` for real use.
 * The Android file is signed with a development key: fine for installing on your own phones, not for the Play Store (that needs your own release key).
+* Not yet tested on real phones or a real host: Android background tracking, iPhone alerts over HTTPS, the Docker/Ubuntu kit and the client portal links against the real PACC and Zycus systems.

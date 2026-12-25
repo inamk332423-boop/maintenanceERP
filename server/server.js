@@ -188,6 +188,65 @@ function fullState(user) {
 }
 
 /* ---------- the API ---------- */
+const TRACKS = path.join(DATA, 'tracks'); fs.mkdirSync(TRACKS, { recursive: true });
+const LIVEPOS = new Map(Object.entries(readJson(path.join(DATA, 'positions.json'), {})));
+let lastPosSave = 0;
+function trackWrite(pt) {
+  try { fs.appendFileSync(path.join(TRACKS, new Date(pt.at).toISOString().slice(0, 10) + '.jsonl'), JSON.stringify({ tid: pt.tid, at: pt.at, lat: pt.lat, lng: pt.lng, spd: pt.spd, acc: pt.acc }) + '\n'); } catch (e) {}
+  if (Date.now() - lastPosSave > 30000) { lastPosSave = Date.now(); try { writeJsonAtomic(path.join(DATA, 'positions.json'), Object.fromEntries(LIVEPOS)); } catch (e) {} }
+}
+/* position history is kept for 120 days */
+setInterval(() => { try { const cut = new Date(Date.now() - 120 * 864e5).toISOString().slice(0, 10); for (const f of fs.readdirSync(TRACKS)) if (f.slice(0, 10) < cut) fs.unlinkSync(path.join(TRACKS, f)); } catch (e) {} }, 24 * 3600 * 1000).unref();
+/* ---- phone alerts (web push) ---- */
+const WP = require('./webpush');
+const vapidFile = path.join(DATA, 'vapid.json');
+let VAPID = readJson(vapidFile, null);
+if (!VAPID) { VAPID = WP.newVapid(); fs.writeFileSync(vapidFile, JSON.stringify(VAPID), { mode: 0o600 }); }
+const subFile = path.join(DATA, 'push-subs.json');
+let SUBS = readJson(subFile, {});
+const saveSubs = () => { try { writeJsonAtomic(subFile, SUBS); } catch (e) {} };
+async function pushTo(userIds, payload) {
+  for (const uid of userIds) {
+    const list = SUBS[uid] || []; if (!list.length) continue;
+    const keep = [];
+    for (const sub of list) { const r = await WP.send(sub, payload, VAPID, process.env.PUSH_CONTACT || 'mailto:admin@localhost'); if (r.status === 404 || r.status === 410) continue; keep.push(sub); }
+    if (keep.length !== list.length) { SUBS[uid] = keep; saveSubs(); }
+  }
+}
+/* a new alert for a technician also wakes that technician's installed app */
+function pushForChange(c) {
+  if (c.doc !== 'notifs' || c.op !== 'row' || !c.isNew || !c.set || !c.set.tid || !c.set.text) return;
+  const ids = userRows().filter(u => u.techId === c.set.tid && u.active !== false).map(u => u.id);
+  if (ids.length) pushTo(ids, { title: 'ServicePro', body: String(c.set.text).slice(0, 200), url: '/', tag: 'sp-' + (c.set.job || c.set.at || '') }).catch(() => {});
+}
+/* ---- who changed what: every accepted change is written to <data>/audit/<month>.jsonl (values of short fields are kept so a change can be traced) ---- */
+const AUDIT = path.join(DATA, 'audit'); fs.mkdirSync(AUDIT, { recursive: true });
+const SKIP_AUDIT = new Set(['notifs', 'att', 'nums']);
+function auditWrite(user, entry, before) {
+  if (SKIP_AUDIT.has(entry.doc)) return;
+  const f = {};
+  for (const k of Object.keys(entry.set || {})) {
+    if (/^(pw|pwPlain|pwAt|photos|events|pauses|log)$/.test(k)) continue;
+    const nv = entry.set[k], ov = before ? before[k] : undefined;
+    if (JSON.stringify(nv) === JSON.stringify(ov)) continue;
+    const short = v => (v == null || typeof v === 'object') ? (v == null ? v : '[' + (Array.isArray(v) ? 'list ' + v.length : 'data') + ']') : String(v).slice(0, 80);
+    f[k] = [short(ov), short(nv)];
+  }
+  if (entry.op === 'row' && !Object.keys(f).length && before) return;
+  const line = { at: Date.now(), by: user.username, role: user.role, op: entry.op === 'row' ? (before ? 'update' : 'create') : entry.op === 'del' ? 'delete' : 'set', doc: entry.doc, key: entry.key, id: entry.id || '', f };
+  try { fs.appendFileSync(path.join(AUDIT, new Date().toISOString().slice(0, 7) + '.jsonl'), JSON.stringify(line) + '\n'); } catch (e) {}
+}
+const TECH_NO_DELETE = new Set(['tickets', 'customers', 'assets', 'contracts', 'invoices', 'suppliers', 'techs', 'parts']);
+const SHARED_FIELDS = new Set(['events', 'pauses', 'replies', 'log', 'swaps']);
+const LOCKED_INVOICE = new Set(['issued', 'cleared', 'reported', 'paid']);
+/* rules the server enforces so a modified phone cannot break them; returns a reason or '' */
+function ruleBreak(user, c, ex) {
+  if (user.role !== 'technician') return '';
+  if (c.op === 'del' && TECH_NO_DELETE.has(c.doc)) return 'A technician cannot delete ' + c.doc;
+  if (c.op === 'row' && c.doc === 'tickets' && ex && ex.d.tech && ex.d.tech !== user.techId && Object.keys(c.set || {}).some(k => !SHARED_FIELDS.has(k))) return 'This job belongs to another technician';
+  if (c.op === 'row' && c.doc === 'invoices' && ex && LOCKED_INVOICE.has(ex.d.status)) return 'This invoice is already issued';
+  return '';
+}
 const loginTries = new Map();
 const clientIp = req => (process.env.TRUST_PROXY === '1' && String(req.headers['x-forwarded-for'] || '').split(',')[0].trim()) || req.socket.remoteAddress;
 function route(req, res, url, body) {
@@ -224,6 +283,59 @@ function route(req, res, url, body) {
     return;
   }
 
+  /* ---- live location: technician phones report where they are; the office reads it ---- */
+  if (p === '/api/track' && m === 'POST') {
+    if (!user.techId) return fail(403, 'Only a technician account reports a position.');
+    const b = body || {}, lat = +b.lat, lng = +b.lng;
+    if (!(lat >= -90 && lat <= 90 && lng >= -180 && lng <= 180) || (!lat && !lng)) return fail(400, 'Bad position');
+    const now = Date.now(), at = Math.abs((+b.at || now) - now) < 600000 ? +b.at || now : now;
+    const prev = LIVEPOS.get(user.id);
+    if (prev && at - prev.at < 3000) return json(200, { ok: true });
+    const pt = { uid: user.id, tid: user.techId, name: user.name, lat, lng, acc: Math.round(+b.acc || 0), spd: b.spd == null ? null : Math.round((+b.spd || 0) * 3.6), hdg: b.hdg == null ? null : Math.round(+b.hdg || 0), bat: b.bat == null ? null : Math.round(+b.bat), job: b.job ? String(b.job).slice(0, 20) : '', at, src: b.src === 'app' ? 'app' : 'web' };
+    LIVEPOS.set(user.id, pt); trackWrite(pt);
+    return json(200, { ok: true });
+  }
+  /* alerts for one technician, read by the Android app's duty service to show phone notifications */
+  if (p === '/api/alerts' && m === 'GET') {
+    if (!user.techId) return json(200, { list: [] });
+    const after = +url.searchParams.get('after') || 0, out = [];
+    for (const [pp, it] of items) { if (!pp.startsWith('notifs' + SEP) || it.t !== 'row') continue; const d = it.d; if (d && d.tid === user.techId && +d.at > after && !d.read) out.push({ id: pp.split(SEP)[2], text: String(d.text || ''), kind: d.kind || '', job: d.job || '', at: +d.at }); }
+    out.sort((a, b) => a.at - b.at);
+    return json(200, { list: out.slice(-20) });
+  }
+  if (p === '/api/live' && m === 'GET') {
+    if (user.role === 'technician') return fail(403, 'Office only');
+    return json(200, { now: Date.now(), list: [...LIVEPOS.values()] });
+  }
+  if (p === '/api/track/history' && m === 'GET') {
+    if (user.role === 'technician') return fail(403, 'Office only');
+    const tid = String(url.searchParams.get('tid') || ''), day = String(url.searchParams.get('day') || new Date().toISOString().slice(0, 10));
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(day) || !/^[\w-]{1,20}$/.test(tid)) return fail(400, 'Bad request');
+    const f = path.join(TRACKS, day + '.jsonl'); let pts = [];
+    try { pts = fs.readFileSync(f, 'utf8').split('\n').filter(Boolean).map(l => JSON.parse(l)).filter(x => x.tid === tid); } catch (e) {}
+    return json(200, { tid, day, points: pts.map(x => [x.at, x.lat, x.lng, x.spd, x.acc]) });
+  }
+
+  if (p === '/api/audit' && m === 'GET') {
+    if (user.role !== 'admin') return fail(403, 'Admin only');
+    const month = String(url.searchParams.get('month') || new Date().toISOString().slice(0, 7)), lim = Math.min(500, +url.searchParams.get('limit') || 100);
+    const q = String(url.searchParams.get('q') || '').toLowerCase();
+    if (!/^\d{4}-\d{2}$/.test(month)) return fail(400, 'Bad month');
+    let lines = []; try { lines = fs.readFileSync(path.join(AUDIT, month + '.jsonl'), 'utf8').split('\n').filter(Boolean); } catch (e) {}
+    let out = lines.map(l => { try { return JSON.parse(l); } catch (e) { return null; } }).filter(Boolean);
+    if (q) out = out.filter(x => (x.by + ' ' + x.doc + ' ' + x.id + ' ' + JSON.stringify(x.f)).toLowerCase().includes(q));
+    return json(200, { list: out.slice(-lim).reverse() });
+  }
+  if (p === '/api/push/key' && m === 'GET') return json(200, { key: VAPID.pub });
+  if (p === '/api/push/subscribe' && m === 'POST') {
+    const sub = (body || {}).sub;
+    if (!sub || typeof sub.endpoint !== 'string' || !sub.keys || !sub.keys.p256dh || !sub.keys.auth || !/^https:\/\//.test(sub.endpoint)) return fail(400, 'Bad subscription');
+    const list = (SUBS[user.id] || []).filter(x => x.endpoint !== sub.endpoint);
+    list.push({ endpoint: sub.endpoint, keys: { p256dh: String(sub.keys.p256dh), auth: String(sub.keys.auth) }, at: Date.now() });
+    SUBS[user.id] = list.slice(-5); saveSubs(); return json(200, { ok: true });
+  }
+  if (p === '/api/push/test' && m === 'POST') { pushTo([user.id], { title: 'ServicePro', body: 'Phone alerts are on.', url: '/' }).then(() => json(200, { ok: true })); return; }
+
   if (p === '/api/me') return json(200, { user: who, rev });
   if (p === '/api/state' && m === 'GET') return json(200, fullState(user));
 
@@ -246,11 +358,13 @@ function route(req, res, url, body) {
         const ex = items.get(P(c.doc, c.key, entry.id));
         if (c.op === 'row' && c.isNew && ex) { if (same(ex.d, c.set)) continue; conflicts.push([c.doc, c.key, entry.id]); continue; }
         if (c.op === 'del' && !ex) continue;
+        const why = ruleBreak(user, c, ex); if (why) { log('Refused', user.username, c.op, c.doc, entry.id, why); conflicts.push([c.doc, c.key, entry.id]); continue; }
         if (c.op === 'row') { entry.set = c.set || {}; entry.unset = c.unset || []; if (c.doc === 'USERS') stripPassword(entry.set, entry.id); }
       } else if (c.op === 'val') { entry.v = c.v; entry.max = !!c.max; }
       else continue;
       if (c.doc === 'USERS' && c.op === 'del' && entry.id === user.id) continue;
-      rev++; entry.rev = rev; applyChange(entry); record(entry); n++;
+      const before = (entry.op === 'row' && items.get(P(entry.doc, entry.key, entry.id))) ? Object.assign({}, items.get(P(entry.doc, entry.key, entry.id)).d) : null;
+      rev++; entry.rev = rev; applyChange(entry); record(entry); n++; auditWrite(user, entry, before); pushForChange(Object.assign({ isNew: c.isNew }, c));
     }
     if (sinceSnap > 3000) snapshot();
     if (n) announce();
@@ -339,7 +453,7 @@ load();
 seedUsers();
 function applyList(list) {
   let n = 0;
-  for (const c of list) { const e = { op: c.op, doc: c.doc, key: c.key, c: 'server' }; if (c.id != null) e.id = String(c.id); if (c.op === 'row') { e.set = c.set || {}; e.unset = []; } else { e.v = c.v; e.max = !!c.max; } rev++; e.rev = rev; applyChange(e); record(e); n++; }
+  for (const c of list) { const e = { op: c.op, doc: c.doc, key: c.key, c: 'server' }; if (c.id != null) e.id = String(c.id); if (c.op === 'row') { e.set = c.set || {}; e.unset = []; } else { e.v = c.v; e.max = !!c.max; } rev++; e.rev = rev; applyChange(e); record(e); n++; auditWrite({ username: 'portal-link', role: 'system' }, e, null); }
   if (n) announce();
 }
 const CONN = require('./connectors')({ DATA, log, items, P, apply: applyList });
