@@ -35,6 +35,9 @@ module.exports = function start(api) {
     write(cfgFile, CFG);
   }
   let SEEN = read(seenFile, {});
+  const sessFile = path.join(DATA, 'connectors-session.json');
+  const SESS = read(sessFile, {});   /* a sign-in an administrator did by hand in the portal: { id: { cookie, token, at } } */
+  const saveSess = () => { try { write(sessFile, SESS); try { fs.chmodSync(sessFile, 0o600); } catch (e) {} } catch (e) {} };
   const STATUS = {};
   const state = id => STATUS[id] || (STATUS[id] = { lastRun: 0, lastOk: 0, fails: 0, created: 0, error: '', last: '' });
 
@@ -43,7 +46,7 @@ module.exports = function start(api) {
   const flat = o => { const out = {}; (function w(x, pre) { if (x && typeof x === 'object' && !Array.isArray(x)) for (const k of Object.keys(x)) w(x[k], pre ? pre + '.' + k : k); else out[pre] = x; })(o, ''); return out; };
   const norm = s => String(s).toLowerCase().replace(/[^a-z0-9]/g, '');
   const ALIAS = {
-    ref: ['ref', 'reference', 'referenceno', 'requestid', 'requestno', 'requestnumber', 'ticketid', 'ticketno', 'ticketnumber', 'complaintno', 'complaintid', 'workorder', 'wo', 'ponumber', 'pono', 'po', 'ordernumber', 'documentnumber', 'id', 'number', 'messageid'],
+    ref: ['ref', 'reference', 'referenceno', 'requestid', 'requestno', 'requestnumber', 'ticket', 'ticketid', 'ticketno', 'ticketnumber', 'case', 'caseid', 'caseno', 'incident', 'incidentno', 'srno', 'sr', 'requestref', 'complaintno', 'complaintid', 'workorder', 'wo', 'ponumber', 'pono', 'po', 'ordernumber', 'documentnumber', 'id', 'number', 'messageid'],
     title: ['title', 'subject', 'summary', 'issue', 'problem', 'category', 'servicename', 'name'],
     desc: ['description', 'details', 'detail', 'complaint', 'notes', 'body', 'message', 'text', 'comment', 'remarks'],
     site: ['site', 'location', 'branch', 'building', 'address', 'unit', 'store', 'facility', 'area'],
@@ -118,6 +121,10 @@ module.exports = function start(api) {
 
   /* ---- the reader: signs in and reads the list ---- */
   const jars = {};
+  for (const id of Object.keys(SESS)) { jars[id] = {}; String(SESS[id].cookie || '').split(';').forEach(c => { const i = c.indexOf('='); if (i > 0) jars[id][c.slice(0, i).trim()] = c.slice(i + 1).trim(); }); }
+  for (const p of CFG.portals) if (SESS[p.id] && SESS[p.id].token && p.reader) p.reader.token = SESS[p.id].token;
+  const keepSess = id => { if (SESS[id]) { SESS[id].cookie = jarHeader(id); saveSess(); } };
+  const canLogin = p => { const l = p.reader.login || {}; return !!(l.url && (process.env[p.id.toUpperCase() + '_USER'] || l.username) && (process.env[p.id.toUpperCase() + '_PASS'] || l.password)); };
   const jarHeader = id => Object.entries(jars[id] || {}).map(([k, v]) => k + '=' + v).join('; ');
   function eatCookies(id, res) {
     const sc = typeof res.headers.getSetCookie === 'function' ? res.headers.getSetCookie() : [];
@@ -146,9 +153,11 @@ module.exports = function start(api) {
   async function readOnce(portal) {
     const rd = portal.reader; if (!rd.list.url) throw new Error('The list address of ' + portal.name + ' is not set yet');
     let res = await http(portal, rd.list);
-    if (res.status === 401 || res.status === 403 || res.status === 302) { jars[portal.id] = {}; rd.token = ''; await signIn(portal); res = await http(portal, rd.list); }
+    const ended = () => { state(portal.id).needLogin = true; return new Error('The portal sign-in has ended. Open the portal, sign in again and save the new sign-in here.'); };
+    if (res.status === 401 || res.status === 403 || res.status === 302) { if (!canLogin(portal)) throw ended(); jars[portal.id] = {}; rd.token = ''; await signIn(portal); res = await http(portal, rd.list); }
     if (res.status >= 400) throw new Error('The portal answered ' + res.status);
-    let j; try { j = await res.json(); } catch (e) { throw new Error('The portal did not answer with data (maybe it needs a sign-in code)'); }
+    let j; try { j = await res.json(); } catch (e) { if (SESS[portal.id] && !canLogin(portal)) throw ended(); throw new Error('The portal did not answer with data (maybe it needs a sign-in code)'); }
+    state(portal.id).needLogin = false;
     const arr = rd.list.itemsPath ? getPath(j, rd.list.itemsPath) : j;
     const firstList = (x, d) => { if (Array.isArray(x)) return x; if (!x || typeof x !== 'object' || d > 3) return null; for (const k of Object.keys(x)) { const r = firstList(x[k], d + 1); if (r && r.length && typeof r[0] === 'object') return r; } return null; };
     return firstList(arr, 0) || [];
@@ -157,7 +166,7 @@ module.exports = function start(api) {
   async function run(portal) {
     if (running[portal.id]) return { busy: true };
     running[portal.id] = 1; const s = state(portal.id); s.lastRun = Date.now();
-    try { if (!portal.reader.token && !Object.keys(jars[portal.id] || {}).length) await signIn(portal); const list = await readOnce(portal); const out = ingest(portal, list); s.lastOk = Date.now(); s.fails = 0; s.error = ''; out.read = list.length; return out; }
+    try { if (!portal.reader.token && !Object.keys(jars[portal.id] || {}).length) { if (!canLogin(portal)) { state(portal.id).needLogin = true; throw new Error('No sign-in saved yet. Open the portal, sign in and save the sign-in here.'); } await signIn(portal); } const list = await readOnce(portal); const out = ingest(portal, list); s.lastOk = Date.now(); s.fails = 0; s.error = ''; out.read = list.length; keepSess(portal.id); return out; }
     catch (e) { s.fails++; s.error = String(e.message || e); log('Portal ' + portal.name + ' reader: ' + s.error); throw e; }
     finally { running[portal.id] = 0; }
   }
@@ -174,7 +183,18 @@ module.exports = function start(api) {
 
   /* ---- what the server calls ---- */
   return {
-    status: () => CFG.portals.map(p => { const mine = Object.entries(SEEN).filter(([k]) => k.startsWith(p.id + '|')); const st = state(p.id); if (!st.created) st.created = mine.length; if (!st.lastOk && mine.length) st.lastOk = Math.max(...mine.map(([, v]) => v.at)); return Object.assign({ id: p.id, name: p.name, enabled: p.enabled, readerOn: !!(p.reader && p.reader.enabled), inboundPath: '/api/inbound/' + p.id, key: p.key }, st); }),
+    status: () => CFG.portals.map(p => { const mine = Object.entries(SEEN).filter(([k]) => k.startsWith(p.id + '|')); const st = state(p.id); if (!st.created) st.created = mine.length; if (!st.lastOk && mine.length) st.lastOk = Math.max(...mine.map(([, v]) => v.at)); return Object.assign({ id: p.id, name: p.name, enabled: p.enabled, readerOn: !!(p.reader && p.reader.enabled), inboundPath: '/api/inbound/' + p.id, key: p.key, hasSession: !!SESS[p.id], sessionAt: SESS[p.id] ? SESS[p.id].at : 0, loginUrl: p.reader && p.reader.baseUrl || '', listUrl: p.reader && p.reader.list && p.reader.list.url ? p.reader.baseUrl + p.reader.list.url : '' }, st); }),
+    setSession: (id, b) => {
+      const p = CFG.portals.find(x => x.id === id); if (!p) return { code: 404, error: 'Unknown portal' };
+      if (b && b.clear) { delete SESS[id]; jars[id] = {}; p.reader.token = ''; saveSess(); state(id).needLogin = false; return { code: 200 }; }
+      const clean = s => String(s || '').replace(/[\r\n]+/g, ' ').trim().replace(/^cookie:\s*/i, '');
+      const cookie = clean(b && b.cookie).slice(0, 8000); let token = clean(b && b.token).replace(/^bearer\s+/i, '').slice(0, 4000);
+      if (!cookie && !token) return { code: 400, error: 'Paste the cookie or token you copied from the portal.' };
+      if (b.listUrl) { let u; try { u = new URL(String(b.listUrl)); } catch (e) { return { code: 400, error: 'The request list address is not a web address.' }; } if (!/^https?:$/.test(u.protocol)) return { code: 400, error: 'The request list address must start with https://' }; p.reader.baseUrl = u.origin; p.reader.list.url = u.pathname + u.search; }
+      if (!p.reader.list.url) return { code: 400, error: 'Enter the address that lists the requests.' };
+      SESS[id] = { cookie, token, at: Date.now() }; jars[id] = {}; cookie.split(';').forEach(c => { const i = c.indexOf('='); if (i > 0) jars[id][c.slice(0, i).trim()] = c.slice(i + 1).trim(); }); p.reader.token = token;
+      p.reader.enabled = true; write(cfgFile, CFG); saveSess(); state(id).needLogin = false; state(id).fails = 0; state(id).error = ''; schedule(); return { code: 200 };
+    },
     portal: id => CFG.portals.find(p => p.id === id),
     reload: () => { CFG = read(cfgFile, CFG); schedule(); },
     inbound: (id, k, body) => {

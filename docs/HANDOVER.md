@@ -37,6 +37,7 @@ Each new request becomes a **job sheet** (status *New*, no technician) shown to 
 
 * Settings → Integrations shows each client with its **address and key**. The client's system (or an email forwarder such as Power Automate or Zapier: *when the portal email arrives → send a web request*) posts each request to that address with the key. Any field names work.
 * Alternatively the server can sign in to the portal by itself every few minutes. That needs the settings in `connectors.json` (see `server/README.md`) and does not work if the portal asks for a one-time code or captcha. **Ask the client for emails or an API first** – it is more reliable.
+* **Saved sign-in (you sign in yourself):** on the same card, press **Open portal**, sign in there by hand (any code or captcha is entered by you), open the page that lists requests, and copy that request's address and its *Cookie* (or token) from the browser's developer tools (F12 > Network). Paste both and press **Save sign-in**. The server then reads the list every few minutes with that sign-in. The portal ends the session after some hours or days; the card then shows **Sign in again** and someone must repeat these steps. The saved sign-in is stored only on the server (`connectors-session.json`) and is never shown again.
 * If a link stops working the card shows **Problem** with the reason.
 
 ## 5. Looking after it

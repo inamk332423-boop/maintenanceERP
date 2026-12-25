@@ -277,6 +277,11 @@ function route(req, res, url, body) {
   const who = publicUser(user);
 
   if (p === '/api/connectors' && m === 'GET') { if (user.role !== 'admin') return fail(403, 'Admin only'); return json(200, { portals: CONN.status() }); }
+  if (p.startsWith('/api/connectors/') && p.endsWith('/session') && m === 'POST') {
+    if (user.role !== 'admin') return fail(403, 'Admin only');
+    const r = CONN.setSession(p.slice(16, -8), body || {}); if (r.code !== 200) return fail(r.code, r.error);
+    log('Portal sign-in ' + ((body || {}).clear ? 'removed' : 'saved') + ' for ' + p.slice(16, -8) + ' by ' + user.username); return json(200, { ok: true });
+  }
   if (p.startsWith('/api/connectors/') && p.endsWith('/run') && m === 'POST') {
     if (user.role !== 'admin') return fail(403, 'Admin only');
     CONN.run(p.slice(16, -4)).then(o => json(200, o), e => fail(502, String(e.message || e)));
@@ -465,7 +470,7 @@ function dailyBackup() {
     const day = new Date().toISOString().slice(0, 10), dir = path.join(DATA, 'backups', day);
     if (fs.existsSync(dir)) return;
     snapshot(); fs.mkdirSync(dir, { recursive: true });
-    for (const f of ['state.json', 'auth.json', 'connectors.json', 'secret.key']) { const src = path.join(DATA, f); if (fs.existsSync(src)) fs.copyFileSync(src, path.join(dir, f)); }
+    for (const f of ['state.json', 'auth.json', 'connectors.json', 'connectors-session.json', 'secret.key']) { const src = path.join(DATA, f); if (fs.existsSync(src)) fs.copyFileSync(src, path.join(dir, f)); }
     const all = fs.readdirSync(path.join(DATA, 'backups')).sort();
     for (const old of all.slice(0, Math.max(0, all.length - 14))) fs.rmSync(path.join(DATA, 'backups', old), { recursive: true, force: true });
     log('Daily backup saved: backups/' + day);
