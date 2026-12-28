@@ -2,6 +2,8 @@
 
 For the company's administrator. It covers going live, the first day, daily care and what to do when something is wrong.
 
+> **Going live? Start with `docs/GO-LIVE.md`**, a tick-list for the server, ZATCA, set-up and the acceptance rehearsal.
+
 ## 1. What you have
 
 | Part | What it is |
@@ -67,6 +69,13 @@ Integrations → **ZATCA connection** (see `docs/ZATCA.md`). It is **off** until
 * **Project costing.** On the project page, *Costs and income* adds up what you type there **and** every expense, purchase order and invoice that you tag with the project (a *Project* field on the expense form, a *Project* column on Purchase orders, a *Project* field when you review an invoice). Draft invoices are not counted as income until they are issued.
 * **Documents** (menu: Documents). On a live server, files up to 40 MB each are stored as plain files in the server's `files` folder (not inside the records), so hundreds of scans do not slow the app. Use *Upload a folder* to bring a whole folder in; the folder name is kept. Technicians cannot see or open documents or projects.
 * **Moving from Odoo.** See `docs/ODOO-MOVE.md`.
+
+## 6c. Document layouts and list screens
+
+* **Document layout per customer.** On a customer's card choose *Document layout*: **Standard**, **Regular**, **Station (Petromin)** or **Abdul Latif Jameel**. Quotations, pro forma invoices and tax invoices for that customer then use the matching sheet. Station layouts add Complaint no., Station no., Station name, Unit and Location fields on the quotation; for a draft invoice they can be typed on the invoice itself. Every sheet has English and Arabic headings, the amount in words, the ZATCA QR code (tax invoice) and a footer with phone, email, VAT number and bank.
+* **List screens.** Quotations, Sales orders, Invoices, Customers and Projects open as a list with a **New** button, a search box with filter chips, a filter menu, a pager (1-80 / N) and a list or board switch. Click a row to open the record. *Customers* opens the customer card under the list; *Projects* opens the project board and **All projects** returns to the list.
+* **Company details.** Settings → Company profile → *Fill in company details* loads Al Qamar's registered details (VAT, CR, address, bank, logo). Check them against the certificates.
+* **Phones.** On a narrow screen tables become stacked cards, so nothing scrolls sideways.
 
 ## 7. Good to know (limits)
 
