@@ -40,6 +40,10 @@ Each new request becomes a **job sheet** (status *New*, no technician) shown to 
 * **Saved sign-in (you sign in yourself):** on the same card, press **Open portal**, sign in there by hand (any code or captcha is entered by you), open the page that lists requests, and copy that request's address and its *Cookie* (or token) from the browser's developer tools (F12 > Network). Paste both and press **Save sign-in**. The server then reads the list every few minutes with that sign-in. The portal ends the session after some hours or days; the card then shows **Sign in again** and someone must repeat these steps. The saved sign-in is stored only on the server (`connectors-session.json`) and is never shown again.
 * If a link stops working the card shows **Problem** with the reason.
 
+## 4b. ZATCA e-invoicing
+
+Integrations → **ZATCA connection** (see `docs/ZATCA.md`). It is **off** until the administrator completes the five steps and turns it on. It must be tested in ZATCA's sandbox with their validator before real use.
+
 ## 5. Looking after it
 
 * **Back-up:** the server saves a copy of records, accounts and settings **every day** in its `backups` folder (last 14 days). Records and photos live in MongoDB; photos are not in the daily copy, so back up MongoDB too. Also copy the whole data folder to another machine or cloud storage every night (`deploy/backup.sh`). **If the server is lost without an outside back-up, the records are lost.**
