@@ -42,8 +42,8 @@ Each new request becomes a **job sheet** (status *New*, no technician) shown to 
 
 ## 5. Looking after it
 
-* **Back-up:** the server saves a copy of records, accounts and settings **every day** in its `backups` folder (last 14 days). Photos are in `blobs`. Also copy the whole data folder to another machine or cloud storage every night (`deploy/backup.sh`). **If the server is lost without an outside back-up, the records are lost.**
-* **Restore:** stop the server, put the saved data folder back, start it.
+* **Back-up:** the server saves a copy of records, accounts and settings **every day** in its `backups` folder (last 14 days). Records and photos live in MongoDB; photos are not in the daily copy, so back up MongoDB too. Also copy the whole data folder to another machine or cloud storage every night (`deploy/backup.sh`). **If the server is lost without an outside back-up, the records are lost.**
+* **Restore:** restore the MongoDB backup (`mongorestore` or your MongoDB host), then restart the server.
 * **Update the app:** replace `index.html` and `server/` with the new version and restart. Records are not touched.
 * **See what happened:** the server prints sign-ins, password changes and portal activity (Docker: `docker compose logs servicepro`; Ubuntu: `journalctl -u servicepro`).
 * **Disk space:** photos and videos grow over time; keep at least 20 GB free.

@@ -1,6 +1,6 @@
 'use strict';
 /*
- * MongoDB storage for the ServicePro server. Used when MONGODB_URL is set; without it the server keeps files in DATA_DIR.
+ * MongoDB storage for the ServicePro server.
  *
  * The server works from memory and this module writes every change behind it, in order:
  *   1. the change itself (sp_changes), 2. the records it touched, 3. the revision reached (sp_meta).

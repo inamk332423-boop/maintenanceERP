@@ -6,26 +6,26 @@ You need a server with a public address (domain name) – any cloud server with 
 
 ```
 cd deploy
-copy .env.example .env      (Linux: cp .env.example .env)   then edit .env: DOMAIN and ADMIN_PASSWORD
+copy .env.example .env      (Linux: cp .env.example .env)   then edit .env: DOMAIN, ADMIN_PASSWORD and MONGODB_URL
 docker compose up -d
 ```
-Open `https://<your domain>`. The HTTPS certificate is obtained automatically. Records live in the `servicepro-data` volume.
+Open `https://<your domain>`. The HTTPS certificate is obtained automatically. Records live in MongoDB; keys, portal settings and daily copies are in the `servicepro-data` volume.
 
 ## Option B – Ubuntu / Debian without Docker
 
 From the project folder:
 ```
-sudo DOMAIN=servicepro.yourcompany.com ADMIN_PASSWORD='a-long-password' bash deploy/install-ubuntu.sh
+sudo DOMAIN=servicepro.yourcompany.com ADMIN_PASSWORD='a-long-password' MONGODB_URL='mongodb+srv://...' bash deploy/install-ubuntu.sh
 ```
-It installs Node.js and Caddy (HTTPS), creates the service and starts it. Records live in `/var/lib/servicepro`.
+It installs Node.js and Caddy (HTTPS), creates the service and starts it. Records live in MongoDB (`MONGODB_URL`); keys, portal settings and daily copies are in `/var/lib/servicepro`.
 
 ## Option C – a Windows machine
-Install Node.js 18+, run `server\start-server.bat`, and put an HTTPS front door in front of port 8080 (for example Caddy, or a company reverse proxy). Without HTTPS, iPhones cannot use camera or location.
+Install Node.js 20.19+, put `MONGODB_URL` and `ADMIN_PASSWORD` in `server\.env`, run `server\start-server.bat`, and put an HTTPS front door in front of port 8080 (for example Caddy, or a company reverse proxy). Without HTTPS, iPhones cannot use camera or location.
 
 ## Before you start (checklist)
 1. **Domain name** (e.g. `servicepro.yourcompany.com`) with an *A record* pointing to the server's public IP. Wait until it resolves (`nslookup <domain>`).
 2. **Ports 80 and 443** open on the server and in the cloud provider's firewall. Port 80 is needed to obtain the certificate.
-3. A long **admin password** you will keep safe. Nothing else is needed; there are no demo users unless you ask for them.
+3. A long **admin password** you will keep safe, and a **MongoDB** connection string (your own server or MongoDB Atlas) that accepts connections from this server's IP address. There are no demo users unless you ask for them.
 4. Copy this whole project folder to the server (e.g. `scp -r` or `git clone https://github.com/inamk332423-boop/maintenanceERP.git`).
 
 ## After installing
