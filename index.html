@@ -2122,7 +2122,7 @@ function supDocAttach(files){var f=state.sf;if(!f||!files.length)return;if(f.doc
 function supDocRead(){var f=state.sf;if(!f)return;var e=f.ext;var ready=f.docs.filter(function(d){return d.status==='ready'&&d.images.length});
  if(!ready.length){e.status='error';e.code='nofiles';render();return}
  e.status='reading';e.code='';e.sample=false;render();
- AIP.then(function(){
+ aiEnsure().then(function(){
   if(!SAMPLE){e.status='error';e.code='unavailable';return}
   if(!AIMG){e.status='error';e.code='noimages';return}
   var imgs=[],desc=[];ready.forEach(function(d,i){var s=imgs.length+1;d.images.forEach(function(b){if(imgs.length<AIMG.maxCount)imgs.push(b)});desc.push('File '+(i+1)+': image'+(imgs.length>s?'s '+s+' to '+imgs.length:' '+s))});
@@ -4171,6 +4171,11 @@ function wizCreate(){var w=state.wiz;var c=wizCustObj(w);var a;
 /* ---------- document autopilot for new customers ---------- */
 var docFiles=[],SAMPLE=null,AIMG=null,AIREADY=false,extCtl=null,pdfP=null;
 var AIP=(function(){try{return window.claude.use('sample').then(function(s){SAMPLE=s;if(s&&s.limits)return s.limits().then(function(l){AIMG=l.images||null},function(){})}).catch(function(){}).then(function(){AIREADY=true})}catch(e){AIREADY=true;return Promise.resolve()}})();
+/* Reading documents through the server (its API key) when Claude is not available in this view */
+var aiSrv=null;
+function blobToJpeg(b){return new Promise(function(res,rej){var u=URL.createObjectURL(b),im=new Image();im.onload=function(){var m=1800,sc=Math.min(1,m/Math.max(im.width,im.height)),c=document.createElement('canvas');c.width=Math.max(1,Math.round(im.width*sc));c.height=Math.max(1,Math.round(im.height*sc));var x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);x.drawImage(im,0,0,c.width,c.height);URL.revokeObjectURL(u);res({type:'image/jpeg',data:c.toDataURL('image/jpeg',.85).split(',')[1]})};im.onerror=function(){URL.revokeObjectURL(u);var e=new Error('image');e.code='image_rejected';rej(e)};im.src=u})}
+function srvSample(){return {json:function(prompt,o){o=o||{};return Promise.all((o.images||[]).map(blobToJpeg)).then(function(imgs){return fetch('/api/read-document',{method:'POST',headers:{'Authorization':'Bearer '+LIVE.token,'Content-Type':'application/json'},body:JSON.stringify({prompt:prompt,images:imgs}),signal:o.signal}).then(function(r){return r.json().catch(function(){return {}}).then(function(j){if(!r.ok){var e=new Error(j.error||'');e.code=j.code||'upstream_error';throw e}return j.data})})}).catch(function(e){if(e&&e.name==='AbortError')e.code='cancelled';throw e})}}}
+function aiEnsure(){return AIP.then(function(){if(SAMPLE||!LIVE.on||!LIVE.token||(LIVE.me&&LIVE.me.role==='technician'))return;return lvApi('/api/ai/status').then(function(r){aiSrv=!!(r&&r.ok);if(aiSrv){SAMPLE=srvSample();AIMG={maxCount:6}}},function(){})})}
 function loadScriptOnce(src){return new Promise(function(res,rej){var s=document.createElement('script');s.src=src;s.onload=res;s.onerror=function(){rej(new Error('script'))};document.head.appendChild(s)})}
 function loadPdfJs(){if(pdfP)return pdfP;var base='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/';pdfP=loadScriptOnce(base+'pdf.min.js').then(function(){return loadScriptOnce(base+'pdf.worker.min.js')}).then(function(){window.pdfjsLib.GlobalWorkerOptions.workerSrc=base+'pdf.worker.min.js';return window.pdfjsLib});pdfP.catch(function(){pdfP=null});return pdfP}
 function pdfToImages(file,max){return loadPdfJs().then(function(lib){return file.arrayBuffer().then(function(buf){return lib.getDocument({data:new Uint8Array(buf)}).promise})}).then(function(doc){var n=Math.min(doc.numPages,max),out=[],p=Promise.resolve();
@@ -4200,7 +4205,7 @@ function applyExtract(w,d){d=d&&typeof d==='object'?d:{};var n=w.nc,e=w.ext;var 
  var norm=function(s){return clean(s,200).toLowerCase().replace(/[^\p{L}\p{N}]/gu,'')};var r=norm(vt.registeredName),a=norm(ln.en),b=norm(ln.ar);
  e.mismatch=!!(r&&(a||b)&&![a,b].some(function(x){return x&&(x===r||x.indexOf(r)>=0||r.indexOf(x)>=0)}));
  e.found=found;e.notes=(Array.isArray(d.notes)?d.notes:[]).slice(0,5).map(function(x){return clean(x,160)}).filter(Boolean)}
-function errMsg(c){var m={not_granted:'Claude access was declined for this page. Type the details or use the sample documents.',sampling_disabled:'Claude access was declined for this page. Type the details or use the sample documents.',rate_limited:'Too many requests. Wait a moment, then try again.',image_rejected:'One file could not be used. Attach JPG, PNG or PDF files under 20 MB.',nofiles:'Attach at least one readable document.',unavailable:'Reading documents needs Claude in this view. Use the sample documents or type the details.',noimages:'Reading documents needs Claude in this view. Use the sample documents or type the details.'};return m[c]||'Could not read the documents. Try a clearer photo or type the details.'}
+function errMsg(c){var m={not_granted:'Claude access was declined for this page. Type the details or use the sample documents.',sampling_disabled:'Claude access was declined for this page. Type the details or use the sample documents.',rate_limited:'Too many requests. Wait a moment, then try again.',image_rejected:'One file could not be used. Attach JPG, PNG or PDF files under 20 MB.',nofiles:'Attach at least one readable document.',unavailable:'Reading documents is not set up yet. Ask the administrator to add the API key on the server, or type the details.',noimages:'Reading documents is not set up yet. Ask the administrator to add the API key on the server, or type the details.',bad_key:'The API key on the server was refused. Ask the administrator to check it.',forbidden:'Only office users can read documents.',upstream_error:'The reading service did not answer. Try again in a moment, or type the details.'};return m[c]||'Could not read the documents. Try a clearer photo or type the details.'}
 function docAttach(files){var w=state.wiz;if(!w||!files.length)return;if(docFiles.length+files.length>4){toast(tr('Attach up to 4 files.'));return}
  var jobs=files.map(function(f){var d={name:f.name,status:'preparing',images:[]};docFiles.push(d);var isPdf=f.type==='application/pdf'||/\.pdf$/i.test(f.name);
   return (isPdf?pdfToImages(f,2):Promise.resolve([f])).then(function(imgs){d.images=imgs;d.status='ready'}).catch(function(){d.status='error'})});
@@ -4208,7 +4213,7 @@ function docAttach(files){var w=state.wiz;if(!w||!files.length)return;if(docFile
 function docRead(){var w=state.wiz;if(!w)return;var e=w.ext;var ready=docFiles.filter(function(d){return d.status==='ready'&&d.images.length});
  if(!ready.length){e.status='error';e.code='nofiles';render();return}
  e.status='reading';e.code='';e.sample=false;render();
- AIP.then(function(){
+ aiEnsure().then(function(){
   if(!SAMPLE){e.status='error';e.code='unavailable';return}
   if(!AIMG){e.status='error';e.code='noimages';return}
   var imgs=[],desc=[];ready.forEach(function(d,i){var s=imgs.length+1;d.images.forEach(function(b){if(imgs.length<AIMG.maxCount)imgs.push(b)});desc.push('File '+(i+1)+': image'+(imgs.length>s?'s '+s+' to '+imgs.length:' '+s))});
@@ -4241,7 +4246,7 @@ function docsCard(w){var e=w.ext;var busy=e.status==='reading';
  if(busy)st='<div class="row wrap" role="status" aria-live="polite"><span class="spin" aria-hidden="true"></span><span>'+tr('Reading the documents. This takes a few seconds.')+'</span><button class="btn sm" data-act="docStop">'+tr('Stop')+'</button></div>';
  else if(e.status==='done')st='<div class="row wrap">'+[['cr','Commercial registration (CR)'],['address','National Address'],['vat','VAT certificate']].map(function(x){return e.found[x[0]]?pill(tr(x[1]),'ok','check'):pill(tr(x[1])+': '+tr('not found'),'warn','alert')}).join('')+'</div><p class="muted small">'+tr(e.sample?'Sample data, not read from a real document.':'Review every field. Claude can misread a document.')+'</p>';
  else if(e.status==='error')st='<div class="callout" role="alert">'+ic('alert')+'<div>'+tr(errMsg(e.code))+'</div></div>';
- var hint=(AIREADY&&!(SAMPLE&&AIMG)&&e.status==='idle')?'<p class="muted small">'+tr(errMsg('unavailable'))+'</p>':'';
+ var hint=(AIREADY&&!(SAMPLE&&AIMG)&&!(LIVE.on&&aiSrv===null)&&e.status==='idle')?'<p class="muted small">'+tr(errMsg('unavailable'))+'</p>':'';
  var again=(docFiles.some(function(d){return d.status==='ready'&&d.images.length})&&!busy)?'<button class="btn" data-act="docRead">'+tr('Read again')+'</button>':'';
  return '<div class="card flat stack"><div class="row between wrap" style="align-items:flex-start"><div style="max-width:560px"><h3 style="margin:0;display:flex;gap:8px;align-items:center">'+ic('report')+tr('Auto-fill from documents')+'</h3><p class="muted small">'+tr('Attach the CR, National Address and VAT certificate. PDF, JPG or PNG. Review the result, add the contact and save.')+'</p></div><div class="row wrap"><button class="btn pri" data-act="docPick"'+(busy?' disabled':'')+'>'+ic('plus')+tr('Attach documents')+'</button>'+again+'<button class="btn" data-act="docSample"'+(busy?' disabled':'')+'>'+tr('Use sample documents')+'</button></div></div><input class="vh" id="docin" type="file" multiple accept="image/jpeg,image/png,image/webp,application/pdf" data-chg="docs" tabindex="-1" aria-hidden="true">'+list+st+hint+'</div>'}
 function wizNewForm(w){var n=w.nc,e=w.ext;var errs=w.showErr?ncErrors(n):{};
@@ -5525,7 +5530,7 @@ A.pyEfCancel=function(){state.pyEf=null;render()};
 C.pyefsel=function(el){var f=state.pyEf;if(!f)return;if(el.dataset.f==='active')f.active=el.checked;else if(el.dataset.f==='mkLogin'){f.mkLogin=el.checked;if(f.mkLogin){if(!f.user)f.user=empUserSuggest(f);if(!f.pass)f.pass=empPassGen()}}else f[el.dataset.f]=el.value;render()};
 C.pyefdoc=function(el){var f=state.pyEf;if(!f||!el.files||!el.files.length)return;var files=[].slice.call(el.files).slice(0,4);el.value='';var e=f.ext=f.ext||{};e.st='preparing';e.code='';e.notes=[];e.got=0;render();
  Promise.all(files.map(function(fl){var isPdf=fl.type==='application/pdf'||/\.pdf$/i.test(fl.name);return (isPdf?pdfToImages(fl,2):Promise.resolve([fl])).catch(function(){return []})})).then(function(arr){
-  return AIP.then(function(){if(!SAMPLE){e.st='error';e.code='unavailable';return}if(!AIMG){e.st='error';e.code='noimages';return}
+  return aiEnsure().then(function(){if(!SAMPLE){e.st='error';e.code='unavailable';return}if(!AIMG){e.st='error';e.code='noimages';return}
    var imgs=[],desc=[];arr.forEach(function(l,i){var s0=imgs.length+1;l.forEach(function(b){if(imgs.length<AIMG.maxCount)imgs.push(b)});if(imgs.length>=s0)desc.push('File '+(i+1)+': image'+(imgs.length>s0?'s '+s0+' to '+imgs.length:' '+s0))});
    if(!imgs.length){e.st='error';e.code='nofiles';return}
    e.st='reading';render();extCtl=new AbortController();

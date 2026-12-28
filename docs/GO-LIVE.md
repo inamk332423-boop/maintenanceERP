@@ -7,6 +7,7 @@ Work down this list once, in order. Each line says who does it. Tick it off and 
 - [ ] A server and an address such as `servicepro.alqamar.com.sa` that points to it. HTTPS is required.
 - [ ] A MongoDB database (Atlas or your own) and its connection string. The server will not start without `MONGODB_URL`.
 - [ ] Install with `deploy/install-ubuntu.sh` or Docker (`deploy/README.md`). Use a long admin password. Do **not** set `DEMO_USERS=1`.
+- [ ] Optional, for reading documents: create an API key at console.anthropic.com, set a monthly spend limit there, and put it in the server settings as `ANTHROPIC_API_KEY` (`/etc/servicepro.env` or `.env`). Restart. Never paste the key in chat or commit it. Without it, the document boxes ask you to type the details.
 - [ ] Run `ADMIN_PASSWORD='...' bash deploy/check.sh https://your-address`. Every line must say OK.
 - [ ] If the old server already holds records, run `deploy/update.sh` (it copies the old records into MongoDB once). Keep the old data folder until the rehearsal is finished.
 - [ ] Back-ups: daily MongoDB back-up (`mongodump` or the host's back-ups) **and** a copy of `/var/lib/servicepro` (keys, files, portal settings). Do one test restore.

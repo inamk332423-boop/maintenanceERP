@@ -10,6 +10,8 @@ services:
       ADMIN_PASSWORD: ${ADMIN_PASSWORD}
       MONGODB_URL: ${MONGODB_URL:?Set MONGODB_URL in .env}
       MONGODB_DB: ${MONGODB_DB:-}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      ANTHROPIC_MODEL: ${ANTHROPIC_MODEL:-}
       PUSH_CONTACT: ${PUSH_CONTACT:-mailto:admin@localhost}
     volumes:
       - servicepro-data:/data
