@@ -2241,7 +2241,7 @@ function zDocOf(id){var iv=invoices.find(function(i){return i.id===id}),n=!iv&&n
  var lines=(iv?iv.lines:n.lines).map(function(l){var x=lineCalc(l),noVat=n&&n.vatOn===false;return {name:l.d,q:+l.q,p:+l.p,disc:x.d,net:x.t,vat:noVat?0:x.v,zero:!!noVat}});
  var t=iv?calc(iv):ntTot(n);
  return {id:id,type:type,simplified:b2c,when:when,issued:iv?(iv.status==='cleared'||iv.status==='reported'):n.status==='issued',ref:n?n.inv:'',reason:n?n.reason:'',lines:lines,sub:t.sub,vat:t.vat,total:t.total,pay:iv?(invTerms(iv).mode==='cash'?'10':'30'):'30',
-  buyer:{name:party,vat:(iv?iv.buyerVat:(orig&&orig.buyerVat))||cu.vat||'',cr:cu.cr||'',street:ad.street||'',building:ad.building||'',district:ad.district||'',city:ad.city||'',postal:ad.postal||''}}}
+  buyer:{name:party,vat:(iv?iv.buyerVat:(orig&&orig.buyerVat))||cu.vat||'',cr:cu.cr||'',street:ad.street||'',building:ad.building||'',additional:ad.additional||'',district:ad.district||'',city:ad.city||'',postal:ad.postal||''}}}
 function zChecks(d){var o=[],add=function(ok,label,rule,fix){o.push({ok:!!ok,label:label,rule:rule,fix:fix||''})},vat=/^3\d{13}3$/;
  add(CO.nameEn||CO.nameAr,'Seller name','BR-06','company');
  add(vat.test(CO.vat||''),'Seller VAT number: 15 digits, starts and ends with 3','BR-KSA-39/40','company');
@@ -2249,6 +2249,7 @@ function zChecks(d){var o=[],add=function(ok,label,rule,fix){o.push({ok:!!ok,lab
  add(CO.street&&CO.city&&CO.district,'Seller address: street, district and city','BR-KSA-09','company');
  add(/^\d{4}$/.test(CO.building||''),'Seller building number: 4 digits','BR-KSA-37','company');
  add(/^\d{5}$/.test(CO.postal||''),'Seller postal code: 5 digits','BR-KSA-09','company');
+ add(/^\d{4}$/.test(CO.additional||''),'Seller additional number: 4 digits','BR-KSA-64','company');
  if(!d)return o;var b=d.buyer;
  add(b.name,'Buyer name','BR-KSA-42','customers');
  if(!d.simplified){add(vat.test(b.vat),'Buyer VAT number: 15 digits, starts and ends with 3','BR-KSA-44','customers');
@@ -2260,8 +2261,8 @@ function zChecks(d){var o=[],add=function(ok,label,rule,fix){o.push({ok:!!ok,lab
  return o}
 function zXml(d,meta,qr){var vatCat=function(z){return zEl('cac:TaxCategory',zV('cbc:ID',z?'O':'S',{schemeAgencyID:'6',schemeID:'UN/ECE 5305'})+zV('cbc:Percent',z?'0.00':'15.00')+(z?zV('cbc:TaxExemptionReasonCode','VATEX-SA-OOS')+zV('cbc:TaxExemptionReason','Not subject to VAT'):'')+zEl('cac:TaxScheme',zV('cbc:ID','VAT',{schemeAgencyID:'6',schemeID:'UN/ECE 5153'})))};
  var pad=function(x){return ('0'+x).slice(-2)},w=d.when,date=w.getFullYear()+'-'+pad(w.getMonth()+1)+'-'+pad(w.getDate()),time=pad(w.getHours())+':'+pad(w.getMinutes())+':'+pad(w.getSeconds());
- var addr=function(a){return zEl('cac:PostalAddress',zOpt('cbc:StreetName',a.street)+zOpt('cbc:BuildingNumber',a.building)+zOpt('cbc:CitySubdivisionName',a.district)+zOpt('cbc:CityName',a.city)+zOpt('cbc:PostalZone',a.postal)+zEl('cac:Country',zV('cbc:IdentificationCode','SA')))};
- var party=function(a,name,vatNo,cr){return zEl('cac:Party',(cr?zEl('cac:PartyIdentification',zV('cbc:ID',cr,{schemeID:'CRN'})):'')+addr(a)+zEl('cac:PartyTaxScheme',(vatNo?zV('cbc:CompanyID',vatNo):'')+zEl('cac:TaxScheme',zV('cbc:ID','VAT')))+zEl('cac:PartyLegalEntity',zV('cbc:RegistrationName',name)))};
+ var addr=function(a){return zEl('cac:PostalAddress',zOpt('cbc:StreetName',a.street)+zOpt('cbc:BuildingNumber',a.building)+zOpt('cbc:PlotIdentification',a.additional)+zOpt('cbc:CitySubdivisionName',a.district)+zOpt('cbc:CityName',a.city)+zOpt('cbc:PostalZone',a.postal)+zOpt('cbc:CountrySubentity',a.region||a.city)+zEl('cac:Country',zV('cbc:IdentificationCode','SA')))};
+ var party=function(a,name,vatNo,cr,noAddr){return zEl('cac:Party',(cr?zEl('cac:PartyIdentification',zV('cbc:ID',cr,{schemeID:'CRN'})):'')+(noAddr?'':addr(a))+zEl('cac:PartyTaxScheme',(vatNo?zV('cbc:CompanyID',vatNo):'')+zEl('cac:TaxScheme',zV('cbc:ID','VAT')))+zEl('cac:PartyLegalEntity',zV('cbc:RegistrationName',name)))};
  var ref=function(id,body){return zEl('cac:AdditionalDocumentReference',zV('cbc:ID',id)+body)};
  var att=function(v){return zEl('cac:Attachment',zV('cbc:EmbeddedDocumentBinaryObject',v,{mimeCode:'text/plain'}))};
  var zero=d.lines.length&&d.lines.every(function(l){return l.zero});
@@ -2270,7 +2271,7 @@ function zXml(d,meta,qr){var vatCat=function(z){return zEl('cac:TaxCategory',zV(
   (d.ref?zEl('cac:BillingReference',zEl('cac:InvoiceDocumentReference',zV('cbc:ID',d.ref))):'')+
   ref('ICV',zV('cbc:UUID',meta.icv))+ref('PIH',att(meta.pih))+(qr?ref('QR',att(qr)):'')+
   zEl('cac:AccountingSupplierParty',party(CO,CO.nameAr||CO.nameEn,CO.vat,CO.cr))+
-  zEl('cac:AccountingCustomerParty',party(d.buyer,d.buyer.name,d.buyer.vat,''))+
+  zEl('cac:AccountingCustomerParty',party(d.buyer,d.buyer.name,d.buyer.vat,'',d.simplified&&!/^\d{5}$/.test(d.buyer.postal||'')))+
   (d.simplified?'':zEl('cac:Delivery',zV('cbc:ActualDeliveryDate',date)))+
   zEl('cac:PaymentMeans',zV('cbc:PaymentMeansCode',d.pay)+(d.type!=='388'?zV('cbc:InstructionNote',d.reason):''))+
   zEl('cac:TaxTotal',zAmt('cbc:TaxAmount',d.vat))+
@@ -2279,7 +2280,7 @@ function zXml(d,meta,qr){var vatCat=function(z){return zEl('cac:TaxCategory',zV(
   d.lines.map(function(l,i){return zEl('cac:InvoiceLine',zV('cbc:ID',i+1)+zV('cbc:InvoicedQuantity',l.q,{unitCode:'PCE'})+zAmt('cbc:LineExtensionAmount',l.net)+
    (l.disc>0?zEl('cac:AllowanceCharge',zV('cbc:ChargeIndicator','false')+zV('cbc:AllowanceChargeReason','discount')+zAmt('cbc:Amount',l.disc)):'')+
    zEl('cac:TaxTotal',zAmt('cbc:TaxAmount',l.vat)+zAmt('cbc:RoundingAmount',r2(l.net+l.vat)))+
-   zEl('cac:Item',zV('cbc:Name',l.name)+zEl('cac:ClassifiedTaxCategory',zV('cbc:ID',l.zero?'O':'S')+zV('cbc:Percent',l.zero?'0.00':'15.00')+zEl('cac:TaxScheme',zV('cbc:ID','VAT'))))+
+   zEl('cac:Item',zV('cbc:Name',l.name)+zEl('cac:ClassifiedTaxCategory',zV('cbc:ID',l.zero?'O':'S')+(l.zero?'':zV('cbc:Percent','15.00'))+zEl('cac:TaxScheme',zV('cbc:ID','VAT'))))+
    zEl('cac:Price',zAmt('cbc:PriceAmount',l.p)))}).join('');
  return '<Invoice xmlns="urn:oasis:names:specification:ubl:schema:xsd:Invoice-2" xmlns:cac="urn:oasis:names:specification:ubl:schema:xsd:CommonAggregateComponents-2" xmlns:cbc="urn:oasis:names:specification:ubl:schema:xsd:CommonBasicComponents-2" xmlns:ext="urn:oasis:names:specification:ubl:schema:xsd:CommonExtensionComponents-2">'+body+'</Invoice>'}
 function zSha(str){return crypto.subtle.digest('SHA-256',new TextEncoder().encode(str)).then(function(b){return new Uint8Array(b)})}

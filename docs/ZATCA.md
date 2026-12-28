@@ -1,6 +1,19 @@
 # ZATCA Phase 2 (Fatoora) connection
 
-**Status: built, not yet validated by ZATCA.** The server signs and sends invoices and the onboarding screen works end to end against a *stand-in* gateway. It has **not** been run against ZATCA's real sandbox or its official SDK validator. Treat it as ready for **sandbox testing**, not for real invoices, until the checks below pass.
+**Status: checked with ZATCA's offline SDK validator; not yet run against ZATCA's real sandbox.**
+The server signs and sends invoices and the onboarding screen works end to end against a *stand-in* gateway. Generated invoices were also checked with ZATCA's own SDK validator (`zatca-envoice-sdk-203`, Java tool 3.0.8, downloaded from ZATCA's SDK page):
+
+| Document | File structure | EN 16931 rules | Saudi (KSA) rules | Hash chain |
+|---|---|---|---|---|
+| Standard invoice (B2B) | pass | pass | pass | pass |
+| Standard credit note | pass | pass | pass | pass |
+| Simplified invoice / debit note | pass | pass | pass | pass |
+
+Fixes found by that validator and already made: the **additional number** (4 digits) in seller and buyer addresses, the buyer **region**, no buyer address on simplified invoices with an unknown buyer, no item VAT rate on "not subject to VAT" lines, and QR timestamp format (`...Z`) and hash encoding.
+
+**Open points the validator could not settle:**
+* **QR tags 7 to 9.** The published standard says: 7 = signature, 8 = public key, 9 = ZATCA's stamp. This older SDK checks a different layout (7 = public key, 8 and 9 = the two halves of the signature). The server uses the published standard by default. If ZATCA's sandbox rejects the QR, set `"qrLayout": "sdk"` in `zatca.json` and retry. The sandbox's answer decides.
+* **"Not subject to VAT" documents** fail rule BR-O-02 (seller VAT number must be absent for that category, which ZATCA also requires). Such credit notes need the correct ZATCA category (zero-rated or exempt, with the right reason code) chosen with the accountant before they can be sent. Normal 15% documents are unaffected.
 
 ## What the client sees
 * **Off by default.** Until an administrator turns ZATCA mode on, invoices behave as before (basic QR code, nothing sent). The client can start using the system immediately and connect later.

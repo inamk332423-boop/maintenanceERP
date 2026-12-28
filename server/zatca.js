@@ -110,7 +110,12 @@ module.exports = function zatca(api) {
     const total = pick(xmlPlain, /<cbc:TaxInclusiveAmount[^>]*>(.*?)<\/cbc:TaxInclusiveAmount>/), tax = pick(xmlPlain, /<cac:TaxTotal><cbc:TaxAmount[^>]*>(.*?)<\/cbc:TaxAmount><\/cac:TaxTotal>/);
     const simplified = /<cbc:InvoiceTypeCode name="02/.test(xmlPlain);
     const un = s => s.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
-    const qrFields = [un(seller), vat, stamp, total, tax, hashB64, signature, cert.publicKeyDer].concat(simplified ? [cert.signature] : []);
+    const qv = Object.assign({ layout: CFG.qrLayout || 'spec' }, opts.qr || {});
+    const sigDer = Buffer.from(signature, 'base64');
+    /* DER signature -> the two 32-byte halves R and S */
+    const rs = (() => { let o = 2, rl = sigDer[o + 1], r = sigDer.subarray(o + 2, o + 2 + rl); o += 2 + rl; const sl = sigDer[o + 1], sv = sigDer.subarray(o + 2, o + 2 + sl); const fix = b => { while (b.length > 32 && b[0] === 0) b = b.subarray(1); return Buffer.concat([Buffer.alloc(Math.max(0, 32 - b.length)), b]); }; return [fix(r), fix(sv)]; })();
+    const tail = qv.layout === 'sdk' ? [cert.publicKeyDer, rs[0], rs[1]] : [sigDer, cert.publicKeyDer].concat(simplified ? [cert.signature] : []);
+    const qrFields = [un(seller), vat, stamp + 'Z', total, tax, hashB64].concat(tail)
     const qr = tlvQr(qrFields).toString('base64');
     let out = xmlPlain.replace('<cbc:ProfileID>', sigXml + '<cbc:ProfileID>');
     out = out.replace('<cac:AccountingSupplierParty>', '<cac:AdditionalDocumentReference><cbc:ID>QR</cbc:ID><cac:Attachment><cbc:EmbeddedDocumentBinaryObject mimeCode="text/plain">' + qr + '</cbc:EmbeddedDocumentBinaryObject></cac:Attachment></cac:AdditionalDocumentReference>' + sigEl + '<cac:AccountingSupplierParty>');
