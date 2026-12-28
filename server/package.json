@@ -4,6 +4,14 @@
   "private": true,
   "description": "ServicePro live server: shared data, sign-in and the web app for office and technician phones",
   "main": "server.js",
-  "engines": { "node": ">=18" },
-  "scripts": { "start": "node server.js", "demo": "set DEMO_USERS=1&& node server.js" }
+  "engines": {
+    "node": ">=20.19"
+  },
+  "scripts": {
+    "start": "node server.js",
+    "demo": "set DEMO_USERS=1&& node server.js"
+  },
+  "dependencies": {
+    "mongodb": "^7.10.1"
+  }
 }

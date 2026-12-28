@@ -1,7 +1,7 @@
 'use strict';
 /*
  * ServicePro live server.
- * One small Node.js program, no packages to install. It
+ * One small Node.js program. Records are kept in MongoDB when MONGODB_URL is set, otherwise in files in DATA_DIR. It
  *  - serves the web app (office and technician phone view) and the installable-app files,
  *  - keeps the company data in one place so every office computer and every technician phone sees the same records,
  *  - signs people in (passwords are stored hashed, never in the data),
@@ -22,6 +22,7 @@ const WEB = path.resolve(process.env.WEB_DIR || path.join(__dirname, '..'));
 const BLOBS = path.join(DATA, 'blobs');
 const MAX_BODY = 80 * 1024 * 1024;
 const KEEP_LOG = 20000;
+let DB = null;             // the MongoDB store (store-mongo.js), or null when records are kept in files
 fs.mkdirSync(BLOBS, { recursive: true });
 
 /* ---------- small helpers ---------- */
@@ -52,7 +53,7 @@ const snapFile = path.join(DATA, 'state.json');
 const logFile = path.join(DATA, 'changes.log');
 let logFd = null, sinceSnap = 0;
 
-function load() {
+function loadFiles() {
   const s = readJson(snapFile, null);
   if (s) { rev = s.rev; for (const [k, v] of s.items) items.set(k, v); }
   if (fs.existsSync(logFile)) {
@@ -63,9 +64,40 @@ function load() {
       applyChange(c, true); rev = c.rev; sinceSnap++;
     }
   }
-  logFd = fs.openSync(logFile, 'a');
+}
+async function load() {
+  if (!process.env.MONGODB_URL) { loadFiles(); logFd = fs.openSync(logFile, 'a'); return; }
+  DB = await require('./store-mongo')({ url: process.env.MONGODB_URL, dbName: process.env.MONGODB_DB, log, sep: SEP, onFatal: m => { log(m); process.exit(1); } });
+  const s = await DB.load();
+  if (!s) return importFiles();
+  rev = s.rev; for (const [k, v] of s.items) items.set(k, v);
+  for (const c of s.replay) {
+    const p = P(c.doc, c.key, c.id), it = items.get(p);
+    if (!it || it.m < c.rev) applyChange(c, true);
+    rev = c.rev; DB.item(p, items.get(p), rev);
+  }
+  AUTH = { users: s.auth }; SUBS = s.settings['push-subs'] || {}; SEEN = s.settings['portal-seen'] || {};
+  for (const [k, v] of Object.entries(s.settings.positions || {})) LIVEPOS.set(k, v);
+  await DB.flush();
+}
+/* the first start with an empty database: bring in what was kept in files so far. The files are left as they are. */
+async function importFiles() {
+  loadFiles();
+  const readLines = (dir, each) => { for (const f of fs.readdirSync(dir)) if (f.endsWith('.jsonl')) fs.readFileSync(path.join(dir, f), 'utf8').split('\n').forEach((l, i) => { if (!l) return; try { each(JSON.parse(l), 'file:' + f + ':' + i); } catch (e) {} }); };
+  let photos = 0;
+  for (const h of fs.readdirSync(BLOBS)) { await DB.putPhoto(h, fs.readFileSync(path.join(BLOBS, h))); photos++; }
+  for (const id of Object.keys(AUTH.users)) DB.auth(id, AUTH.users[id]);
+  if (Object.keys(SUBS).length) DB.setting('push-subs', SUBS);
+  if (Object.keys(SEEN).length) DB.setting('portal-seen', SEEN);
+  if (LIVEPOS.size) DB.setting('positions', Object.fromEntries(LIVEPOS));
+  readLines(AUDIT, (x, id) => DB.audit(x, id)); readLines(TRACKS, (x, id) => DB.track(x, id));
+  await DB.flush();
+  for (const [p, it] of items) DB.item(p, it, rev);
+  await DB.flush();
+  if (items.size) log('Copied into MongoDB: ' + items.size + ' records, ' + photos + ' photos. The old files in ' + DATA + ' were not changed.');
 }
 function snapshot() {
+  if (DB) { sinceSnap = 0; DB.trimChanges(rev - KEEP_LOG).catch(e => log('Could not trim old changes:', e.message)); return; }
   try { if (fs.existsSync(snapFile)) fs.copyFileSync(snapFile, snapFile + '.prev'); } catch (e) {}
   writeJsonAtomic(snapFile, { rev, items: [...items.entries()] });
   fs.closeSync(logFd); fs.writeFileSync(logFile, ''); logFd = fs.openSync(logFile, 'a'); sinceSnap = 0;
@@ -125,7 +157,7 @@ const authFile = path.join(DATA, 'auth.json');
 let AUTH = readJson(authFile, { users: {} });
 const saveAuth = () => writeJsonAtomic(authFile, AUTH);
 const hashPw = (pw, salt) => crypto.scryptSync(String(pw), salt, 32).toString('hex');
-function setPassword(id, pw) { const salt = crypto.randomBytes(16).toString('hex'); AUTH.users[id] = { salt, hash: hashPw(pw, salt), at: Date.now() }; saveAuth(); }
+function setPassword(id, pw) { const salt = crypto.randomBytes(16).toString('hex'); AUTH.users[id] = { salt, hash: hashPw(pw, salt), at: Date.now() }; if (DB) DB.auth(id, AUTH.users[id]); else saveAuth(); }
 function checkPassword(id, pw) { const a = AUTH.users[id]; if (!a) return false; const h = Buffer.from(hashPw(pw, a.salt), 'hex'), g = Buffer.from(a.hash, 'hex'); return h.length === g.length && crypto.timingSafeEqual(h, g); }
 const userRows = () => { const out = []; for (const [p, it] of items) if (it.t === 'row' && p.startsWith('USERS' + SEP)) { const [, , id] = p.split(SEP); out.push(Object.assign({ id }, it.d)); } return out; };
 const userById = id => { const it = items.get(P('USERS', '', id)); return it ? Object.assign({ id }, it.d) : null; };
@@ -164,7 +196,8 @@ const clients = new Set();
 function record(c) {
   c.at = Date.now();
   changes.push(c); if (changes.length > KEEP_LOG * 1.2) changes = changes.slice(-KEEP_LOG);
-  fs.writeSync(logFd, JSON.stringify(c) + '\n'); sinceSnap++;
+  if (DB) { const p = P(c.doc, c.key, c.id); DB.change(c, p, items.get(p)); } else fs.writeSync(logFd, JSON.stringify(c) + '\n');
+  sinceSnap++;
 }
 let pending = null;
 function announce() {
@@ -192,8 +225,9 @@ const TRACKS = path.join(DATA, 'tracks'); fs.mkdirSync(TRACKS, { recursive: true
 const LIVEPOS = new Map(Object.entries(readJson(path.join(DATA, 'positions.json'), {})));
 let lastPosSave = 0;
 function trackWrite(pt) {
-  try { fs.appendFileSync(path.join(TRACKS, new Date(pt.at).toISOString().slice(0, 10) + '.jsonl'), JSON.stringify({ tid: pt.tid, at: pt.at, lat: pt.lat, lng: pt.lng, spd: pt.spd, acc: pt.acc }) + '\n'); } catch (e) {}
-  if (Date.now() - lastPosSave > 30000) { lastPosSave = Date.now(); try { writeJsonAtomic(path.join(DATA, 'positions.json'), Object.fromEntries(LIVEPOS)); } catch (e) {} }
+  const row = { tid: pt.tid, at: pt.at, lat: pt.lat, lng: pt.lng, spd: pt.spd, acc: pt.acc };
+  if (DB) DB.track(row); else try { fs.appendFileSync(path.join(TRACKS, new Date(pt.at).toISOString().slice(0, 10) + '.jsonl'), JSON.stringify(row) + '\n'); } catch (e) {}
+  if (Date.now() - lastPosSave > 30000) { lastPosSave = Date.now(); if (DB) return DB.setting('positions', Object.fromEntries(LIVEPOS)); try { writeJsonAtomic(path.join(DATA, 'positions.json'), Object.fromEntries(LIVEPOS)); } catch (e) {} }
 }
 /* position history is kept for 120 days */
 setInterval(() => { try { const cut = new Date(Date.now() - 120 * 864e5).toISOString().slice(0, 10); for (const f of fs.readdirSync(TRACKS)) if (f.slice(0, 10) < cut) fs.unlinkSync(path.join(TRACKS, f)); } catch (e) {} }, 24 * 3600 * 1000).unref();
@@ -204,7 +238,7 @@ let VAPID = readJson(vapidFile, null);
 if (!VAPID) { VAPID = WP.newVapid(); fs.writeFileSync(vapidFile, JSON.stringify(VAPID), { mode: 0o600 }); }
 const subFile = path.join(DATA, 'push-subs.json');
 let SUBS = readJson(subFile, {});
-const saveSubs = () => { try { writeJsonAtomic(subFile, SUBS); } catch (e) {} };
+const saveSubs = () => { if (DB) return DB.setting('push-subs', SUBS); try { writeJsonAtomic(subFile, SUBS); } catch (e) {} };
 async function pushTo(userIds, payload) {
   for (const uid of userIds) {
     const list = SUBS[uid] || []; if (!list.length) continue;
@@ -234,6 +268,7 @@ function auditWrite(user, entry, before) {
   }
   if (entry.op === 'row' && !Object.keys(f).length && before) return;
   const line = { at: Date.now(), by: user.username, role: user.role, op: entry.op === 'row' ? (before ? 'update' : 'create') : entry.op === 'del' ? 'delete' : 'set', doc: entry.doc, key: entry.key, id: entry.id || '', f };
+  if (DB) return DB.audit(line);
   try { fs.appendFileSync(path.join(AUDIT, new Date().toISOString().slice(0, 7) + '.jsonl'), JSON.stringify(line) + '\n'); } catch (e) {}
 }
 const TECH_NO_DELETE = new Set(['tickets', 'customers', 'assets', 'contracts', 'invoices', 'suppliers', 'techs', 'parts']);
@@ -249,12 +284,15 @@ function ruleBreak(user, c, ex) {
 }
 const loginTries = new Map();
 const clientIp = req => (process.env.TRUST_PROXY === '1' && String(req.headers['x-forwarded-for'] || '').split(',')[0].trim()) || req.socket.remoteAddress;
-function route(req, res, url, body) {
+async function route(req, res, url, body) {
   const m = req.method, p = url.pathname;
   const json = (code, o) => { const s = JSON.stringify(o); res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); res.end(s); };
   const fail = (code, msg) => json(code, { error: msg });
+  /* nothing is accepted that cannot be saved: the app keeps unsent changes and sends them again */
+  if (DB && DB.down && m !== 'GET' && m !== 'HEAD' && p !== '/api/login') return fail(503, 'The database is not available. Try again in a moment.');
+  const saved = () => DB ? DB.flush() : null;
 
-  if (p === '/api/health') return json(200, { ok: true, rev, name: 'ServicePro', setup: [...items.keys()].some(k => !k.startsWith('USERS' + SEP)) });
+  if (p === '/api/health') return json(200, { ok: !(DB && DB.down), rev, name: 'ServicePro', storage: DB ? 'mongodb' : 'files', setup: [...items.keys()].some(k => !k.startsWith('USERS' + SEP)) });
 
   if (p === '/api/login' && m === 'POST') {
     const ip = clientIp(req) + '|' + String((body || {}).username || '').toLowerCase(), t = loginTries.get(ip) || { n: 0, at: 0 };
@@ -269,6 +307,7 @@ function route(req, res, url, body) {
 
   if (p.startsWith('/api/inbound/') && m === 'POST') {
     const r = CONN.inbound(p.slice(13), req.headers['x-portal-key'] || url.searchParams.get('key'), body);
+    await saved();
     return r.code === 200 ? json(200, r.out) : fail(r.code, r.error);
   }
 
@@ -317,7 +356,8 @@ function route(req, res, url, body) {
     const tid = String(url.searchParams.get('tid') || ''), day = String(url.searchParams.get('day') || new Date().toISOString().slice(0, 10));
     if (!/^\d{4}-\d{2}-\d{2}$/.test(day) || !/^[\w-]{1,20}$/.test(tid)) return fail(400, 'Bad request');
     const f = path.join(TRACKS, day + '.jsonl'); let pts = [];
-    try { pts = fs.readFileSync(f, 'utf8').split('\n').filter(Boolean).map(l => JSON.parse(l)).filter(x => x.tid === tid); } catch (e) {}
+    if (DB) pts = await DB.trackDay(day, tid);
+    else try { pts = fs.readFileSync(f, 'utf8').split('\n').filter(Boolean).map(l => JSON.parse(l)).filter(x => x.tid === tid); } catch (e) {}
     return json(200, { tid, day, points: pts.map(x => [x.at, x.lat, x.lng, x.spd, x.acc]) });
   }
 
@@ -326,9 +366,11 @@ function route(req, res, url, body) {
     const month = String(url.searchParams.get('month') || new Date().toISOString().slice(0, 7)), lim = Math.min(500, +url.searchParams.get('limit') || 100);
     const q = String(url.searchParams.get('q') || '').toLowerCase();
     if (!/^\d{4}-\d{2}$/.test(month)) return fail(400, 'Bad month');
+    const hit = x => !q || (x.by + ' ' + x.doc + ' ' + x.id + ' ' + JSON.stringify(x.f)).toLowerCase().includes(q);
+    if (DB) return json(200, { list: await DB.auditMonth(month, lim, hit) });
     let lines = []; try { lines = fs.readFileSync(path.join(AUDIT, month + '.jsonl'), 'utf8').split('\n').filter(Boolean); } catch (e) {}
     let out = lines.map(l => { try { return JSON.parse(l); } catch (e) { return null; } }).filter(Boolean);
-    if (q) out = out.filter(x => (x.by + ' ' + x.doc + ' ' + x.id + ' ' + JSON.stringify(x.f)).toLowerCase().includes(q));
+    out = out.filter(hit);
     return json(200, { list: out.slice(-lim).reverse() });
   }
   if (p === '/api/push/key' && m === 'GET') return json(200, { key: VAPID.pub });
@@ -337,7 +379,7 @@ function route(req, res, url, body) {
     if (!sub || typeof sub.endpoint !== 'string' || !sub.keys || !sub.keys.p256dh || !sub.keys.auth || !/^https:\/\//.test(sub.endpoint)) return fail(400, 'Bad subscription');
     const list = (SUBS[user.id] || []).filter(x => x.endpoint !== sub.endpoint);
     list.push({ endpoint: sub.endpoint, keys: { p256dh: String(sub.keys.p256dh), auth: String(sub.keys.auth) }, at: Date.now() });
-    SUBS[user.id] = list.slice(-5); saveSubs(); return json(200, { ok: true });
+    SUBS[user.id] = list.slice(-5); saveSubs(); await saved(); return json(200, { ok: true });
   }
   if (p === '/api/push/test' && m === 'POST') { pushTo([user.id], { title: 'ServicePro', body: 'Phone alerts are on.', url: '/' }).then(() => json(200, { ok: true })); return; }
 
@@ -368,21 +410,23 @@ function route(req, res, url, body) {
       } else if (c.op === 'val') { entry.v = c.v; entry.max = !!c.max; }
       else continue;
       if (c.doc === 'USERS' && c.op === 'del' && entry.id === user.id) continue;
+      const bad = DB && DB.refuse(entry); if (bad) { log('Refused', user.username, c.op, c.doc, entry.id || c.key, bad); if (!denied.includes(c.doc)) denied.push(c.doc); continue; }
       const before = (entry.op === 'row' && items.get(P(entry.doc, entry.key, entry.id))) ? Object.assign({}, items.get(P(entry.doc, entry.key, entry.id)).d) : null;
       rev++; entry.rev = rev; applyChange(entry); record(entry); n++; auditWrite(user, entry, before); pushForChange(Object.assign({ isNew: c.isNew }, c));
     }
     if (sinceSnap > 3000) snapshot();
-    if (n) announce();
-    return json(200, { rev, applied: n, conflicts, denied });
+    const reached = rev;
+    if (n) { await saved(); announce(); }
+    return json(200, { rev: reached, applied: n, conflicts, denied });
   }
 
   if (p.startsWith('/api/blob/')) {
     const h = p.slice(10);
     if (!/^[a-z0-9_-]{6,80}$/i.test(h)) return fail(400, 'Bad name');
     const f = path.join(BLOBS, h);
-    if (m === 'PUT') { if (typeof body !== 'string' || !body.startsWith('data:')) return fail(400, 'Send a data URL'); if (!fs.existsSync(f)) fs.writeFileSync(f, body); return json(200, { ok: true }); }
-    if (m === 'GET') { if (!fs.existsSync(f)) return fail(404, 'Not found'); res.writeHead(200, { 'Content-Type': 'text/plain', 'Cache-Control': 'private, max-age=31536000, immutable' }); return res.end(fs.readFileSync(f)); }
-    if (m === 'HEAD') { res.writeHead(fs.existsSync(f) ? 200 : 404); return res.end(); }
+    if (m === 'PUT') { if (typeof body !== 'string' || !body.startsWith('data:')) return fail(400, 'Send a data URL'); if (DB) await DB.putPhoto(h, body); else if (!fs.existsSync(f)) fs.writeFileSync(f, body); return json(200, { ok: true }); }
+    if (m === 'GET') { const pic = DB ? await DB.getPhoto(h) : fs.existsSync(f) ? fs.readFileSync(f) : null; if (!pic) return fail(404, 'Not found'); res.writeHead(200, { 'Content-Type': 'text/plain', 'Cache-Control': 'private, max-age=31536000, immutable' }); return res.end(pic); }
+    if (m === 'HEAD') { res.writeHead((DB ? await DB.hasPhoto(h) : fs.existsSync(f)) ? 200 : 404); return res.end(); }
   }
 
   if (p === '/api/events') {
@@ -398,14 +442,14 @@ function route(req, res, url, body) {
     const b = body || {};
     if (!checkPassword(user.id, b.current || '')) return fail(400, 'Current password is wrong');
     if (String(b.password || '').length < 8) return fail(400, 'Use at least 8 characters');
-    setPassword(user.id, b.password); log('Password changed by', user.username); return json(200, { ok: true, token: makeToken(user) });
+    setPassword(user.id, b.password); await saved(); log('Password changed by', user.username); return json(200, { ok: true, token: makeToken(user) });
   }
   if (p === '/api/users/password' && m === 'POST') {
     if (user.role !== 'admin') return fail(403, 'Only an admin can do this.');
     const b = body || {};
     if (!userById(b.id)) return fail(404, 'No such user');
     if (String(b.password || '').length < 8) return fail(400, 'Use at least 8 characters');
-    setPassword(b.id, b.password); log('Password reset for', b.id, 'by', user.username); return json(200, { ok: true });
+    setPassword(b.id, b.password); await saved(); log('Password reset for', b.id, 'by', user.username); return json(200, { ok: true });
   }
   if (p === '/api/export' && m === 'GET') {
     if (user.role !== 'admin') return fail(403, 'Only an admin can do this.');
@@ -431,6 +475,11 @@ function serveStatic(req, res, p) {
 }
 
 /* ---------- the web server ---------- */
+const answer = (req, res, url, body) => route(req, res, url, body).catch(e => {
+  const db = e.code === 'DB_DOWN' || /^Mongo/.test(e.name || ''); log('error', db ? e.message : e);
+  if (res.headersSent) return res.end();
+  res.writeHead(db ? 503 : 500, { 'Content-Type': 'application/json' }); res.end(db ? '{"error":"The database is not available. Try again in a moment."}' : '{"error":"Server error"}');
+});
 const server = http.createServer((req, res) => {
   const url = new URL(req.url, 'http://x');
   if (process.env.CORS_ORIGIN) res.setHeader('Access-Control-Allow-Origin', process.env.CORS_ORIGIN);
@@ -443,40 +492,51 @@ const server = http.createServer((req, res) => {
   res.setHeader('X-Content-Type-Options', 'nosniff');
   if (req.method === 'OPTIONS') { res.writeHead(204); return res.end(); }
   if (!url.pathname.startsWith('/api/')) return serveStatic(req, res, url.pathname);
-  if (req.method === 'GET' || req.method === 'HEAD' || url.pathname === '/api/events') { try { return route(req, res, url, null); } catch (e) { log('error', e); res.writeHead(500, { 'Content-Type': 'application/json' }); return res.end('{"error":"Server error"}'); } }
+  if (req.method === 'GET' || req.method === 'HEAD' || url.pathname === '/api/events') return answer(req, res, url, null);
   let size = 0; const parts = [];
   const limit = url.pathname.startsWith('/api/blob/') || url.pathname === '/api/push' ? MAX_BODY : 2 * 1024 * 1024;
   req.on('data', d => { size += d.length; if (size > limit) { res.writeHead(413); res.end(); req.destroy(); } else parts.push(d); });
   req.on('end', () => {
     let body = Buffer.concat(parts).toString('utf8');
     if (url.pathname.startsWith('/api/blob/')) { /* a data URL, as text */ } else { try { body = body ? JSON.parse(body) : {}; } catch (e) { res.writeHead(400, { 'Content-Type': 'application/json' }); return res.end('{"error":"Bad request"}'); } }
-    try { route(req, res, url, body); } catch (e) { log('error', e); res.writeHead(500, { 'Content-Type': 'application/json' }); res.end('{"error":"Server error"}'); }
+    answer(req, res, url, body);
   });
 });
 
-load();
-seedUsers();
 function applyList(list) {
   let n = 0;
   for (const c of list) { const e = { op: c.op, doc: c.doc, key: c.key, c: 'server' }; if (c.id != null) e.id = String(c.id); if (c.op === 'row') { e.set = c.set || {}; e.unset = []; } else { e.v = c.v; e.max = !!c.max; } rev++; e.rev = rev; applyChange(e); record(e); n++; auditWrite({ username: 'portal-link', role: 'system' }, e, null); }
   if (n) announce();
 }
-const CONN = require('./connectors')({ DATA, log, items, P, apply: applyList });
-server.listen(PORT, HOST, () => log('ServicePro server on http://' + (HOST === '0.0.0.0' ? 'localhost' : HOST) + ':' + PORT + '  data: ' + DATA + '  revision ' + rev));
+/* requests from client portals that already became a job sheet */
+let SEEN = readJson(path.join(DATA, 'connectors-seen.json'), {});
+const saveSeen = () => { if (DB) DB.setting('portal-seen', SEEN); else writeJsonAtomic(path.join(DATA, 'connectors-seen.json'), SEEN); };
+let CONN = null;
+async function start() {
+  await load();
+  seedUsers(); if (DB) await DB.flush();
+  CONN = require('./connectors')({ DATA, log, items, P, apply: applyList, seen: SEEN, saveSeen });
+  dailyBackup(); setInterval(dailyBackup, 6 * 3600 * 1000).unref();
+  server.listen(PORT, HOST, () => log('ServicePro server on http://' + (HOST === '0.0.0.0' ? 'localhost' : HOST) + ':' + PORT + '  records: ' + (DB ? 'MongoDB database "' + DB.name + '"' : DATA) + '  revision ' + rev));
+}
 setInterval(() => { if (sinceSnap > 0) snapshot(); }, 10 * 60 * 1000).unref();
-/* a copy of the records, accounts and settings every day (the last 14 days are kept) in <data>/backups; photos are in <data>/blobs, copy the whole data folder as well */
+/* a copy of the records, accounts and settings every day (the last 14 days are kept) in <data>/backups. Photos are not in it: copy <data>/blobs, or use mongodump with MongoDB */
 function dailyBackup() {
   try {
     const day = new Date().toISOString().slice(0, 10), dir = path.join(DATA, 'backups', day);
     if (fs.existsSync(dir)) return;
     snapshot(); fs.mkdirSync(dir, { recursive: true });
-    for (const f of ['state.json', 'auth.json', 'connectors.json', 'connectors-session.json', 'secret.key']) { const src = path.join(DATA, f); if (fs.existsSync(src)) fs.copyFileSync(src, path.join(dir, f)); }
+    for (const f of ['state.json', 'auth.json', 'connectors.json', 'connectors-session.json', 'secret.key']) { const src = path.join(DATA, f); if (fs.existsSync(src) && !(DB && /^(state|auth)/.test(f))) fs.copyFileSync(src, path.join(dir, f)); }
+    if (DB) { writeJsonAtomic(path.join(dir, 'state.json'), { rev, items: [...items.entries()] }); writeJsonAtomic(path.join(dir, 'auth.json'), AUTH); }
     const all = fs.readdirSync(path.join(DATA, 'backups')).sort();
     for (const old of all.slice(0, Math.max(0, all.length - 14))) fs.rmSync(path.join(DATA, 'backups', old), { recursive: true, force: true });
     log('Daily backup saved: backups/' + day);
   } catch (e) { log('Backup failed', e.message); }
 }
-dailyBackup(); setInterval(dailyBackup, 6 * 3600 * 1000).unref();
 process.on('uncaughtException', e => log('Unexpected error (kept running):', e && e.stack || e));
 process.on('unhandledRejection', e => log('Unexpected error (kept running):', e && e.stack || e));
-for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, () => { try { snapshot(); } catch (e) {} process.exit(0); });
+for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, () => {
+  if (DB) { setTimeout(() => process.exit(1), 8000).unref(); DB.close().then(() => process.exit(0), e => { log('Stopped with changes not saved:', e.message); process.exit(1); }); return; }
+  try { snapshot(); } catch (e) {} process.exit(0);
+});
+start().catch(e => { log('The server could not start:', process.env.MONGODB_URL ? 'MongoDB: ' + e.message : e); process.exit(1); });

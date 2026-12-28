@@ -6,6 +6,7 @@ SRC="$(cd "$(dirname "$0")/.." && pwd)"
 bash "$SRC/deploy/backup.sh" /var/lib/servicepro /backups
 cp -r "$SRC/index.html" "$SRC/server" /opt/servicepro/
 rm -rf /opt/servicepro/server/data
+(cd /opt/servicepro/server && npm ci --omit=dev)
 chown -R servicepro:servicepro /opt/servicepro
 systemctl restart servicepro
 sleep 2

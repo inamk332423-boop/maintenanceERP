@@ -1,4 +1,5 @@
 server/data/
+server/.env
 node_modules/
 *.keystore
 *.jks

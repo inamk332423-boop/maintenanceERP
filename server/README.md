@@ -1,19 +1,20 @@
 # ServicePro live server
 
-One small Node.js program (no packages to install) that keeps the company's records in one place, so the office computers, the iPhone web app and the Android app all show the same live data.
+One small Node.js program that keeps the company's records in one place, so the office computers, the iPhone web app and the Android app all show the same live data.
 
 ```
 Office computer (browser) ─┐
-iPhone (Add to Home Screen) ├──►  ServicePro server  ──►  server/data/  (your records)
+iPhone (Add to Home Screen) ├──►  ServicePro server  ──►  MongoDB, or files in server/data/  (your records)
 Android app (ServicePro.apk)┘
 ```
 
 ## 1. Run it
 
-Needs Node.js 18 or newer.
+Needs Node.js 20.19 or newer.
 
 ```
 cd server
+npm ci
 set ADMIN_PASSWORD=ChooseAStrongOne1
 node server.js
 ```
@@ -32,7 +33,18 @@ iPhones only allow the camera, location and microphone on **https** addresses, s
 * Or Docker: `docker build -t servicepro -f server/Dockerfile .` then `docker run -d -p 8080:8080 -v servicepro-data:/data -e ADMIN_PASSWORD=... servicepro`.
 * For a quick test from a phone on the same Wi-Fi you can use `http://<computer-ip>:8080` (Android app works; iPhone camera does not).
 
-**Back-up:** copy the `server/data` folder (or sign in as admin and open `/api/export`). Do this regularly.
+### MongoDB
+
+Set `MONGODB_URL` to the connection string (for example in `server/.env`, started with `node --env-file=.env server.js`) and the records, accounts, photos, change history and positions are kept in MongoDB. Without it they are kept in files in `DATA_DIR`.
+
+* The database is the one named in the connection string, else `servicepro`; `MONGODB_DB` overrides both. All collections start with `sp_` (records are in `sp_items`).
+* The first start with an empty database copies in whatever is in the data folder. The files are left alone and are not updated after that.
+* A change is answered as saved only after MongoDB has it. If MongoDB is unreachable the API answers 503 and the app sends the change again later.
+* Run **one** server per database. It works from memory, so records edited directly in MongoDB are not seen until a restart and may be overwritten.
+* The data folder is still needed for `secret.key`, `vapid.json` and the portal settings (`connectors*.json`), and for the daily backups.
+* Back up with `mongodump`: the daily backup has the records and accounts, but not the photos.
+
+**Back-up (files):** copy the `server/data` folder (or sign in as admin and open `/api/export`). Do this regularly.
 
 ## 3. iPhone
 

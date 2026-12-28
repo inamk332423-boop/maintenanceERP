@@ -19,6 +19,7 @@ fi
 id servicepro >/dev/null 2>&1 || useradd --system --home /opt/servicepro --shell /usr/sbin/nologin servicepro
 mkdir -p /opt/servicepro /var/lib/servicepro
 cp -r "$SRC/index.html" "$SRC/server" /opt/servicepro/
+(cd /opt/servicepro/server && npm ci --omit=dev)
 chown -R servicepro:servicepro /opt/servicepro /var/lib/servicepro
 umask 077
 cat > /etc/servicepro.env <<ENV
@@ -29,6 +30,7 @@ WEB_DIR=/opt/servicepro
 TRUST_PROXY=1
 HTTPS=1
 ADMIN_PASSWORD=$ADMIN_PASSWORD
+MONGODB_URL=${MONGODB_URL:-}
 PUSH_CONTACT=${PUSH_CONTACT:-mailto:admin@$DOMAIN}
 ENV
 cp "$SRC/deploy/servicepro.service" /etc/systemd/system/servicepro.service

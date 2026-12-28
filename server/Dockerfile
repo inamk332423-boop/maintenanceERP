@@ -2,6 +2,7 @@ FROM node:22-alpine
 WORKDIR /app
 COPY index.html /app/index.html
 COPY server /app/server
+RUN cd server && npm ci --omit=dev
 ENV PORT=8080 DATA_DIR=/data WEB_DIR=/app TRUST_PROXY=1 HTTPS=1
 VOLUME /data
 EXPOSE 8080

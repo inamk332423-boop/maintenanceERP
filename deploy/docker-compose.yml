@@ -8,6 +8,8 @@ services:
     restart: always
     environment:
       ADMIN_PASSWORD: ${ADMIN_PASSWORD}
+      MONGODB_URL: ${MONGODB_URL:-}
+      MONGODB_DB: ${MONGODB_DB:-}
       PUSH_CONTACT: ${PUSH_CONTACT:-mailto:admin@localhost}
     volumes:
       - servicepro-data:/data
