@@ -461,7 +461,7 @@ async function route(req, res, url, body) {
   }
 
   if (p.startsWith('/api/blob/')) {
-    const h = p.slice(10);
+    const h = p.slice(10).replace(/^~/, '');  /* the page names photos ~b_<hash>_<size> */
     if (!/^[a-z0-9_-]{6,80}$/i.test(h)) return fail(400, 'Bad name');
     if (m === 'PUT') { if (typeof body !== 'string' || !body.startsWith('data:')) return fail(400, 'Send a data URL'); await DB.putPhoto(h, body); return json(200, { ok: true }); }
     if (m === 'GET') { const pic = await DB.getPhoto(h); if (!pic) return fail(404, 'Not found'); res.writeHead(200, { 'Content-Type': 'text/plain', 'Cache-Control': 'private, max-age=31536000, immutable' }); return res.end(pic); }
