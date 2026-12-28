@@ -288,6 +288,29 @@ function route(req, res, url, body) {
     return;
   }
 
+  /* ---- ZATCA e-invoicing (Phase 2). Mode is OFF until an administrator finishes onboarding. ---- */
+  if (p === '/api/zatca' && m === 'GET') {
+    if (user.role === 'technician') return fail(403, 'Not allowed');
+    const st = ZAT.status(); if (user.role !== 'admin') return json(200, { mode: st.mode });
+    return json(200, Object.assign({}, st, { checks: ZAT.checks(), docs: ZAT.list() }));
+  }
+  if (p.startsWith('/api/zatca/') && user.role !== 'technician') {
+    const sub = p.slice(11), b = body || {}, asAdmin = () => user.role === 'admin';
+    const wrap = pr => { pr.then(r => json(200, r == null ? { ok: true } : r), e => fail(400, String(e.message || e))); };
+    if (sub === 'issue' && m === 'POST') { if (ZAT.status().mode !== 'on') return fail(409, 'ZATCA mode is off'); if (!b.doc || typeof b.xml !== 'string' || b.xml.length > 1500000) return fail(400, 'Bad invoice'); log('ZATCA issue', b.doc, 'by', user.username); return wrap(ZAT.issue(String(b.doc), b.xml, String(b.kind || 'invoice')).then(d => ({ doc: d.doc, icv: d.icv, uuid: d.uuid, hash: d.hash, status: d.status, qr: d.qr, messages: d.messages || null }))); }
+    if (sub.startsWith('doc/') && m === 'GET') { const d = ZAT.docStatus(decodeURIComponent(sub.slice(4))); return d ? json(200, d) : fail(404, 'No ZATCA record'); }
+    if (sub.startsWith('xml/') && m === 'GET') { const x = ZAT.docXml(decodeURIComponent(sub.slice(4))); if (!x) return fail(404, 'No ZATCA record'); res.writeHead(200, { 'Content-Type': 'application/xml; charset=utf-8' }); return res.end('<?xml version="1.0" encoding="UTF-8"?>\n' + x); }
+    if (!asAdmin()) return fail(403, 'Admin only');
+    if (m !== 'POST') return fail(405, 'Use POST');
+    if (sub === 'env') return wrap(Promise.resolve().then(() => { ZAT.setEnv(String(b.env)); log('ZATCA environment', b.env, 'by', user.username); }));
+    if (sub === 'csr') return wrap(Promise.resolve().then(() => ({ csr: ZAT.csr(b) })));
+    if (sub === 'compliance') return wrap(ZAT.onboardCompliance(b.otp).then(r => { log('ZATCA compliance certificate requested by', user.username); return r; }));
+    if (sub === 'check') return wrap(ZAT.complianceCheck(String(b.xml || ''), String(b.kind || 'sample')));
+    if (sub === 'production') return wrap(ZAT.onboardProduction().then(r => { log('ZATCA production certificate received, by', user.username); return r; }));
+    if (sub === 'mode') return wrap(Promise.resolve().then(() => { ZAT.setMode(String(b.mode)); log('ZATCA mode set to', b.mode, 'by', user.username); }));
+    return fail(404, 'Unknown ZATCA action');
+  }
+
   /* ---- live location: technician phones report where they are; the office reads it ---- */
   if (p === '/api/track' && m === 'POST') {
     if (!user.techId) return fail(403, 'Only a technician account reports a position.');
@@ -461,6 +484,7 @@ function applyList(list) {
   for (const c of list) { const e = { op: c.op, doc: c.doc, key: c.key, c: 'server' }; if (c.id != null) e.id = String(c.id); if (c.op === 'row') { e.set = c.set || {}; e.unset = []; } else { e.v = c.v; e.max = !!c.max; } rev++; e.rev = rev; applyChange(e); record(e); n++; auditWrite({ username: 'portal-link', role: 'system' }, e, null); }
   if (n) announce();
 }
+const ZAT = require('./zatca')({ DATA, log });
 const CONN = require('./connectors')({ DATA, log, items, P, apply: applyList });
 server.listen(PORT, HOST, () => log('ServicePro server on http://' + (HOST === '0.0.0.0' ? 'localhost' : HOST) + ':' + PORT + '  data: ' + DATA + '  revision ' + rev));
 setInterval(() => { if (sinceSnap > 0) snapshot(); }, 10 * 60 * 1000).unref();
@@ -470,7 +494,7 @@ function dailyBackup() {
     const day = new Date().toISOString().slice(0, 10), dir = path.join(DATA, 'backups', day);
     if (fs.existsSync(dir)) return;
     snapshot(); fs.mkdirSync(dir, { recursive: true });
-    for (const f of ['state.json', 'auth.json', 'connectors.json', 'connectors-session.json', 'secret.key']) { const src = path.join(DATA, f); if (fs.existsSync(src)) fs.copyFileSync(src, path.join(dir, f)); }
+    for (const f of ['state.json', 'auth.json', 'connectors.json', 'connectors-session.json', 'zatca.json', 'zatca-key.pem', 'zatca-chain.json', 'zatca-docs.jsonl', 'secret.key']) { const src = path.join(DATA, f); if (fs.existsSync(src)) fs.copyFileSync(src, path.join(dir, f)); }
     const all = fs.readdirSync(path.join(DATA, 'backups')).sort();
     for (const old of all.slice(0, Math.max(0, all.length - 14))) fs.rmSync(path.join(DATA, 'backups', old), { recursive: true, force: true });
     log('Daily backup saved: backups/' + day);
