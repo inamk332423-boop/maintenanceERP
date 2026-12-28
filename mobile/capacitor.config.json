@@ -3,13 +3,11 @@
   "appName": "ServicePro",
   "webDir": "www",
   "server": {
-    "url": "http://144.91.108.192:8791",
+    "url": "https://api.alqamarsa.com",
     "errorPath": "index.html",
     "androidScheme": "https",
-    "cleartext": true,
-    "allowNavigation": ["*"]
-  },
-  "android": {
-    "allowMixedContent": true
+    "allowNavigation": [
+      "*"
+    ]
   }
 }

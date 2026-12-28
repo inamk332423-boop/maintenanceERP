@@ -25,7 +25,7 @@ button{width:100%;font-size:17px;font-weight:700;padding:13px;border:0;border-ra
 </div>
 <script>
 (function(){
- var SERVER='http://144.91.108.192:8791/',go=document.getElementById('go');
+ var SERVER='https://api.alqamarsa.com/',go=document.getElementById('go');
  function open(){go.disabled=true;go.textContent='Connecting…';location.replace(SERVER)}
  go.onclick=open;window.addEventListener('online',open);
 })();

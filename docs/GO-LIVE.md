@@ -45,7 +45,7 @@ Follow `docs/DATA-ENTRY.md` "30-minute rehearsal", plus these:
 
 ## E. Phones
 
-- [ ] Android: install the APK. For the customer use your own signing key (`mobile/RELEASE.md`).
+- [ ] Android: install the APK. It opens `https://api.alqamarsa.com` by itself. For the customer use your own signing key (`mobile/RELEASE.md`).
 - [ ] iPhone: Safari → address → Share → Add to Home Screen. Allow camera, location and alerts.
 
 ## F. Hand-over

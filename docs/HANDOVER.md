@@ -11,7 +11,7 @@ For the company's administrator. It covers going live, the first day, daily care
 | **Server** (`server/`) | One program that keeps all records, signs people in and updates every screen live. |
 | **Office web app** | Opened in a browser at your server address. |
 | **iPhone / any phone browser** | The same address, installed with *Share → Add to Home Screen*. |
-| **Android app** (`mobile/ServicePro.apk`) | Opens the same live system; enter the server address once. |
+| **Android app** (`mobile/ServicePro.apk`) | Opens the live system at `https://api.alqamarsa.com` (built in; no address to type). To point it at another server, change `server.url` in `mobile/capacitor.config.json` and rebuild (`mobile/RELEASE.md`). |
 | **Client portal links** | New requests from PACC, Zycus and others become job sheets automatically. |
 
 ## 2. Going live (once)
@@ -28,7 +28,7 @@ For the company's administrator. It covers going live, the first day, daily care
 1. **Users** (Settings → Users): create each office user (*Admin* or *Admin (limited)* with the pages they may open) and each technician. For a technician choose **+ New technician**; the technician profile is created from the name.
 2. **Customers**: *New customer* (documents are read for you) – then each customer's **equipment** and **contracts**.
 3. **Vehicles, parts and suppliers**: add what you use.
-4. **Phones**: give each technician their user name and password. Android: install `ServicePro.apk`, type the server address once. iPhone: open the address in Safari → *Add to Home Screen*.
+4. **Phones**: give each technician their user name and password. Android: install `ServicePro.apk` (it opens `https://api.alqamarsa.com` by itself). iPhone: open the address in Safari → *Add to Home Screen*.
 5. **Client portals** (Settings → Integrations → *Client portals*): see section 4.
 
 Ask each person to change their password the first time (*Profile → Change password*). Changing a password signs that person out of their other devices. If someone forgets, an admin sets a new one in *Users*.
