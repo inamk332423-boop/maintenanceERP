@@ -3,6 +3,8 @@
   "appName": "ServicePro",
   "webDir": "www",
   "server": {
+    "url": "http://144.91.108.192:8791",
+    "errorPath": "index.html",
     "androidScheme": "https",
     "cleartext": true,
     "allowNavigation": ["*"]
