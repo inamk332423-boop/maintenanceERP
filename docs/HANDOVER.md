@@ -46,7 +46,7 @@ Integrations → **ZATCA connection** (see `docs/ZATCA.md`). It is **off** until
 
 ## 5. Looking after it
 
-* **Back-up:** the server saves a copy of records, accounts and settings **every day** in its `backups` folder (last 14 days). Photos are in `blobs`. Also copy the whole data folder to another machine or cloud storage every night (`deploy/backup.sh`). **If the server is lost without an outside back-up, the records are lost.**
+* **Back-up:** the server saves a copy of records, accounts and settings **every day** in its `backups` folder (last 14 days). Photos are in `blobs` and uploaded documents are in `files`. Also copy the whole data folder to another machine or cloud storage every night (`deploy/backup.sh`). **If the server is lost without an outside back-up, the records are lost.**
 * **Restore:** stop the server, put the saved data folder back, start it.
 * **Update the app:** replace `index.html` and `server/` with the new version and restart. Records are not touched.
 * **See what happened:** the server prints sign-ins, password changes and portal activity (Docker: `docker compose logs servicepro`; Ubuntu: `journalctl -u servicepro`).
@@ -60,6 +60,13 @@ Integrations → **ZATCA connection** (see `docs/ZATCA.md`). It is **off** until
 * **Offline:** the app keeps a saved copy of the company records on the phone. With no signal it still opens, shows that copy, and keeps your entries; they are sent when the signal returns. Signing out wipes that copy from the phone.
 * **Change history:** *Activity log* shows, below the log of this device, who changed what on any device (kept on the server in `data/audit`, one file per month).
 * **Server rules:** a technician cannot change another technician's job, delete jobs, customers or equipment, or edit an issued invoice, even with a modified phone.
+
+## 6b. Projects and documents
+
+* **Projects** (menu: Projects). A project has a customer, manager, dates, budget and status, and a task board with four stages (New, In progress, Review, Done). **My tasks** lists every task given to you, across all projects. Due dates show on the calendar.
+* **Project costing.** On the project page, *Costs and income* adds up what you type there **and** every expense, purchase order and invoice that you tag with the project (a *Project* field on the expense form, a *Project* column on Purchase orders, a *Project* field when you review an invoice). Draft invoices are not counted as income until they are issued.
+* **Documents** (menu: Documents). On a live server, files up to 40 MB each are stored as plain files in the server's `files` folder (not inside the records), so hundreds of scans do not slow the app. Use *Upload a folder* to bring a whole folder in; the folder name is kept. Technicians cannot see or open documents or projects.
+* **Moving from Odoo.** See `docs/ODOO-MOVE.md`.
 
 ## 7. Good to know (limits)
 

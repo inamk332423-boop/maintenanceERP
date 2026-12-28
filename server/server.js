@@ -20,9 +20,12 @@ const HOST = process.env.HOST || '0.0.0.0';
 const DATA = path.resolve(process.env.DATA_DIR || path.join(__dirname, 'data'));
 const WEB = path.resolve(process.env.WEB_DIR || path.join(__dirname, '..'));
 const BLOBS = path.join(DATA, 'blobs');
+const FILES = path.join(DATA, 'files'); /* document files, one plain file each (not inside the records) */
+const MAX_FILE = 40 * 1024 * 1024;
 const MAX_BODY = 80 * 1024 * 1024;
 const KEEP_LOG = 20000;
 fs.mkdirSync(BLOBS, { recursive: true });
+fs.mkdirSync(FILES, { recursive: true });
 
 /* ---------- small helpers ---------- */
 const SEP = '\u0001';
@@ -114,9 +117,9 @@ function applyChange(c, replay) {
 }
 
 /* ---------- who may write what ---------- */
-const TECH_BLOCK = new Set(['USERS', 'AC', 'CO', 'INT', 'CPO', 'ZREG', 'QT', 'SO', 'pyRuns', 'emps', 'bankTx']);
+const TECH_BLOCK = new Set(['USERS', 'PJ', 'AC', 'CO', 'INT', 'CPO', 'ZREG', 'QT', 'SO', 'pyRuns', 'emps', 'bankTx']);
 const LIMITED_BLOCK = new Set(['USERS']);
-const READ_BLOCK_TECH = new Set(['AC', 'INT', 'CPO', 'QT', 'SO', 'pyRuns', 'emps', 'bankTx', 'ZREG']);
+const READ_BLOCK_TECH = new Set(['PJ', 'AC', 'INT', 'CPO', 'QT', 'SO', 'pyRuns', 'emps', 'bankTx', 'ZREG']);
 const canRead = (u, doc, id) => u.role !== 'technician' ? true : doc === 'USERS' ? id === u.id : !READ_BLOCK_TECH.has(doc);
 const canWrite = (u, doc) => u.role === 'admin' ? true : u.role === 'limited' ? !LIMITED_BLOCK.has(doc) : !TECH_BLOCK.has(doc);
 
@@ -399,6 +402,33 @@ function route(req, res, url, body) {
     return json(200, { rev, applied: n, conflicts, denied });
   }
 
+  /* document files: raw bytes in, the same bytes out, office users only */
+  const fileLog = (what, id, name) => { try { fs.appendFileSync(path.join(AUDIT, new Date().toISOString().slice(0, 7) + '.jsonl'), JSON.stringify({ at: Date.now(), by: user.username, role: user.role, op: what, doc: 'files', key: '', id, f: { name: [null, String(name).slice(0, 80)] } }) + '\n'); } catch (e) {} };
+  if (p === '/api/files' && m === 'POST') {
+    if (user.role === 'technician') return fail(403, 'Not allowed');
+    if (!Buffer.isBuffer(body) || !body.length) return fail(400, 'Send the file');
+    const id = crypto.randomBytes(12).toString('hex');
+    const meta = { name: String(url.searchParams.get('name') || 'file').slice(0, 200), type: String(url.searchParams.get('type') || 'application/octet-stream').slice(0, 100), size: body.length, by: user.username, at: Date.now() };
+    fs.writeFileSync(path.join(FILES, id), body); fs.writeFileSync(path.join(FILES, id + '.json'), JSON.stringify(meta));
+    fileLog('upload', id, meta.name);
+    return json(200, { id, size: body.length });
+  }
+  if (p.startsWith('/api/files/')) {
+    if (user.role === 'technician') return fail(403, 'Not allowed');
+    const seg = p.slice(11).split('/'), id = seg[0];
+    if (!/^[a-f0-9]{24}$/.test(id)) return fail(400, 'Bad name');
+    const f = path.join(FILES, id), mf = f + '.json';
+    if (!fs.existsSync(f)) return fail(404, 'Not found');
+    let meta = {}; try { meta = JSON.parse(fs.readFileSync(mf, 'utf8')); } catch (e) {}
+    if (m === 'POST' && seg[1] === 'delete') { fs.rmSync(f, { force: true }); fs.rmSync(mf, { force: true }); fileLog('delete', id, meta.name || ''); return json(200, { ok: true }); }
+    if (m === 'GET') {
+      const safe = String(meta.name || 'file').replace(/[^A-Za-z0-9._ -]/g, '_');
+      const inline = /^(image\/(png|jpeg|gif|webp)|application\/pdf)$/.test(meta.type || '');
+      res.writeHead(200, { 'Content-Type': inline ? meta.type : 'application/octet-stream', 'Content-Disposition': (inline ? 'inline' : 'attachment') + '; filename="' + safe + '"', 'Content-Length': fs.statSync(f).size, 'Cache-Control': 'private, no-store' });
+      return fs.createReadStream(f).pipe(res);
+    }
+  }
+
   if (p.startsWith('/api/blob/')) {
     const h = p.slice(10);
     if (!/^[a-z0-9_-]{6,80}$/i.test(h)) return fail(400, 'Bad name');
@@ -468,9 +498,11 @@ const server = http.createServer((req, res) => {
   if (!url.pathname.startsWith('/api/')) return serveStatic(req, res, url.pathname);
   if (req.method === 'GET' || req.method === 'HEAD' || url.pathname === '/api/events') { try { return route(req, res, url, null); } catch (e) { log('error', e); res.writeHead(500, { 'Content-Type': 'application/json' }); return res.end('{"error":"Server error"}'); } }
   let size = 0; const parts = [];
-  const limit = url.pathname.startsWith('/api/blob/') || url.pathname === '/api/push' ? MAX_BODY : 2 * 1024 * 1024;
+  const rawFile = url.pathname === '/api/files' && req.method === 'POST';
+  const limit = rawFile ? MAX_FILE : url.pathname.startsWith('/api/blob/') || url.pathname === '/api/push' ? MAX_BODY : 2 * 1024 * 1024;
   req.on('data', d => { size += d.length; if (size > limit) { res.writeHead(413); res.end(); req.destroy(); } else parts.push(d); });
   req.on('end', () => {
+    if (rawFile) { try { route(req, res, url, Buffer.concat(parts)); } catch (e) { log('error', e); res.writeHead(500, { 'Content-Type': 'application/json' }); res.end('{"error":"Server error"}'); } return; }
     let body = Buffer.concat(parts).toString('utf8');
     if (url.pathname.startsWith('/api/blob/')) { /* a data URL, as text */ } else { try { body = body ? JSON.parse(body) : {}; } catch (e) { res.writeHead(400, { 'Content-Type': 'application/json' }); return res.end('{"error":"Bad request"}'); } }
     try { route(req, res, url, body); } catch (e) { log('error', e); res.writeHead(500, { 'Content-Type': 'application/json' }); res.end('{"error":"Server error"}'); }
