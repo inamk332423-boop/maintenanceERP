@@ -16,7 +16,6 @@ const crypto = require('crypto');
 module.exports = function start(api) {
   const { DATA, log, items, P, nextRev } = api;
   const cfgFile = path.join(DATA, 'connectors.json');
-  const seenFile = path.join(DATA, 'connectors-seen.json');
   const read = (f, d) => { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch (e) { return d; } };
   const write = (f, o) => { const t = f + '.tmp'; fs.writeFileSync(t, JSON.stringify(o, null, 2)); fs.renameSync(t, f); };
   const key = () => crypto.randomBytes(18).toString('base64url');
@@ -34,7 +33,7 @@ module.exports = function start(api) {
           list: { url: '', method: 'GET', itemsPath: '' }, map: {} } }] };
     write(cfgFile, CFG);
   }
-  let SEEN = read(seenFile, {});
+  const SEEN = api.seen;   /* requests that already became a job sheet, saved by the server with the records */
   const sessFile = path.join(DATA, 'connectors-session.json');
   const SESS = read(sessFile, {});   /* a sign-in an administrator did by hand in the portal: { id: { cookie, token, at } } */
   const saveSess = () => { try { write(sessFile, SESS); try { fs.chmodSync(sessFile, 0o600); } catch (e) {} } catch (e) {} };
@@ -108,7 +107,7 @@ module.exports = function start(api) {
       portal: portal.name, portalRef: r.ref, portalAt: when.getTime(), portalNote: [r.desc, r.who && ('Requested by ' + r.who), r.phone && ('Phone ' + r.phone), r.site && ('Site ' + r.site), r.amount && ('Amount ' + r.amount)].filter(Boolean).join('\n')
     };
     api.apply([{ op: 'row', doc: 'tickets', key: '', id, set: t, isNew: true }]);
-    SEEN[sk] = { job: id, at: Date.now() }; write(seenFile, SEEN);
+    SEEN[sk] = { job: id, at: Date.now() }; api.saveSeen();
     log('Portal ' + portal.name + ': request ' + r.ref + ' became job sheet ' + id);
     return id;
   }

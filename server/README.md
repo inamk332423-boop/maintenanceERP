@@ -1,26 +1,28 @@
 # ServicePro live server
 
-One small Node.js program (no packages to install) that keeps the company's records in one place, so the office computers, the iPhone web app and the Android app all show the same live data.
+One small Node.js program that keeps the company's records in one place, so the office computers, the iPhone web app and the Android app all show the same live data.
 
 ```
 Office computer (browser) ─┐
-iPhone (Add to Home Screen) ├──►  ServicePro server  ──►  server/data/  (your records)
+iPhone (Add to Home Screen) ├──►  ServicePro server  ──►  MongoDB  (your records)
 Android app (ServicePro.apk)┘
 ```
 
 ## 1. Run it
 
-Needs Node.js 18 or newer.
+Needs Node.js 20.19 or newer and a MongoDB database (your own or MongoDB Atlas).
 
 ```
 cd server
+npm ci
+set MONGODB_URL=mongodb://localhost:27017/servicepro
 set ADMIN_PASSWORD=ChooseAStrongOne1
 node server.js
 ```
 
 Open `http://localhost:8080`. Sign in as **admin**. The first time, a box asks how to start: **OK = empty records** (for a real company) or **Cancel = the sample demo records** (for trials). After that every change is saved on the server and sent to every signed-in device within a second or two.
 
-Settings (environment variables): `PORT` (8080), `ADMIN_PASSWORD` (if not set, a random one is printed on the first start), `DATA_DIR` (where records are kept, default `server/data`), `TOKEN_SECRET` (kept automatically in the data folder), `DEMO_USERS=1` (adds the sample office and technician accounts with simple passwords – for trials only, never for real use).
+Settings (environment variables): `MONGODB_URL` (required), `MONGODB_DB`, `PORT` (8080), `ADMIN_PASSWORD` (if not set, a random one is printed on the first start), `DATA_DIR` (keys, portal settings and daily backups, default `server/data`), `TOKEN_SECRET` (kept automatically in the data folder), `DEMO_USERS=1` (adds the sample office and technician accounts with simple passwords – for trials only, never for real use).
 
 Create the real office and technician accounts from **Settings → Users** after signing in as admin.
 
@@ -29,10 +31,21 @@ Create the real office and technician accounts from **Settings → Users** after
 iPhones only allow the camera, location and microphone on **https** addresses, so the server needs a domain name with HTTPS. The simplest ways:
 
 * A small cloud server (any provider) with Caddy in front: put `servicepro.yourcompany.com { reverse_proxy localhost:8080 }` in a Caddyfile and Caddy gets the certificate by itself.
-* Or Docker: `docker build -t servicepro -f server/Dockerfile .` then `docker run -d -p 8080:8080 -v servicepro-data:/data -e ADMIN_PASSWORD=... servicepro`.
+* Or Docker: `docker build -t servicepro -f server/Dockerfile .` then `docker run -d -p 8080:8080 -v servicepro-data:/data -e MONGODB_URL=... -e ADMIN_PASSWORD=... servicepro`.
 * For a quick test from a phone on the same Wi-Fi you can use `http://<computer-ip>:8080` (Android app works; iPhone camera does not).
 
-**Back-up:** copy the `server/data` folder (or sign in as admin and open `/api/export`). Do this regularly.
+### MongoDB
+
+The server does not start without it. Set `MONGODB_URL` to the connection string (for example in `server/.env`, started with `node --env-file=.env server.js`) and the records, accounts, photos, change history and positions are kept in MongoDB.
+
+* The database is the one named in the connection string, else `servicepro`; `MONGODB_DB` overrides both. All collections start with `sp_` (records are in `sp_items`).
+* The first start with an empty database copies in whatever an older, file-based server kept in the data folder. The files are left alone and are not updated after that.
+* A change is answered as saved only after MongoDB has it. If MongoDB is unreachable the API answers 503 and the app sends the change again later.
+* Run **one** server per database. It works from memory, so records edited directly in MongoDB are not seen until a restart and may be overwritten.
+* The data folder is still needed for `secret.key`, `vapid.json` and the portal settings (`connectors*.json`), and for the daily backups.
+* Back up with `mongodump`: the daily backup has the records and accounts, but not the photos.
+
+An admin can also open `/api/export` for a copy of the records.
 
 ## 3. iPhone
 
@@ -68,5 +81,5 @@ Restart the server after editing `connectors.json`. Keep that file private: it h
 ## 6. More settings and safety
 
 `TRUST_PROXY=1` (behind Caddy/nginx, so sign-in limits use the real address), `HTTPS=1` (adds the secure-connection header), `CORS_ORIGIN` (only if another web address must call the API; off by default).  
-A copy of records, accounts and settings is saved every day in `<data>/backups` (last 14 days). Also copy the whole data folder regularly (`deploy/backup.sh`).  
+A copy of records, accounts and settings is saved every day in `<data>/backups` (last 14 days). Copy the data folder regularly (`deploy/backup.sh`) and back up MongoDB itself, which holds the photos.  
 Installing on a hosting server: see `deploy/README.md`. Day-to-day guide for the administrator: `docs/HANDOVER.md`.

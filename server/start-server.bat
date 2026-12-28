@@ -5,5 +5,6 @@ if "%ADMIN_PASSWORD%"=="" (
   set /p ADMIN_PASSWORD=Admin password: 
 )
 echo Starting the ServicePro server on http://localhost:8080
-node server.js
+if not exist node_modules call npm ci --omit=dev
+if exist .env (node --env-file=.env server.js) else (node server.js)
 pause
