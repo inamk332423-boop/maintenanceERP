@@ -50,6 +50,7 @@ Integrations → **ZATCA connection** (see `docs/ZATCA.md`). It is **off** until
 
 * **Back-up:** the server saves a copy of records, accounts and settings **every day** in its `backups` folder (last 14 days). Records and photos live in MongoDB; photos are not in the daily copy, so back up MongoDB too. Uploaded documents are plain files in the data folder's `files` subfolder, so keep that folder (it is covered by `deploy/backup.sh`). Also copy the whole data folder to another machine or cloud storage every night (`deploy/backup.sh`). **If the server is lost without an outside back-up, the records are lost.**
 * **Restore:** restore the MongoDB backup (`mongorestore` or your MongoDB host), then restart the server.
+* **Deleted something by mistake:** Settings > Recycle bin. Deleted records stay there for 30 days and **Restore** puts them back with all their data (live server only).
 * **Update the app:** `git pull` and `sudo bash deploy/update.sh` (copies the data first, checks the records afterwards, rolls back on a problem). Records are not touched. See `docs/SAFE-UPDATES.md`.
 * **See what happened:** the server prints sign-ins, password changes and portal activity (Docker: `docker compose logs servicepro`; Ubuntu: `journalctl -u servicepro`).
 * **Disk space:** photos and videos grow over time; keep at least 20 GB free.

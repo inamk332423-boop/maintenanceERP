@@ -155,7 +155,7 @@ function applyChange(c, replay) {
 const TECH_BLOCK = new Set(['USERS', 'PJ', 'AC', 'CO', 'INT', 'CPO', 'ZREG', 'QT', 'SO', 'pyRuns', 'emps', 'bankTx']);
 const LIMITED_BLOCK = new Set(['USERS']);
 const READ_BLOCK_TECH = new Set(['PJ', 'AC', 'INT', 'CPO', 'QT', 'SO', 'pyRuns', 'emps', 'bankTx', 'ZREG']);
-const canRead = (u, doc, id) => u.role !== 'technician' ? true : doc === 'USERS' ? id === u.id : !READ_BLOCK_TECH.has(doc);
+const canRead = (u, doc, id) => doc === 'TRASH' ? false : u.role !== 'technician' ? true : doc === 'USERS' ? id === u.id : !READ_BLOCK_TECH.has(doc);
 const canWrite = (u, doc) => u.role === 'admin' ? true : u.role === 'limited' ? !LIMITED_BLOCK.has(doc) : !TECH_BLOCK.has(doc);
 
 /* ---------- sign-in ---------- */
@@ -215,7 +215,7 @@ function fullState(user) {
   const arr = [...items.entries()];
   for (const [p, it] of arr) {
     const [doc, key, id] = p.split(SEP);
-    if (user && !canRead(user, doc, id)) continue;
+    if (doc === 'TRASH' || (user && !canRead(user, doc, id))) continue;
     const d = docs[doc] || (docs[doc] = { rows: {}, vals: {} });
     if (it.t === 'val') d.vals[key] = it.d;
     else (d.rows[key] || (d.rows[key] = [])).push({ id, d: it.d, r: it.r });
@@ -283,6 +283,34 @@ function ruleBreak(user, c, ex) {
   if (c.op === 'row' && c.doc === 'tickets' && ex && ex.d.tech && ex.d.tech !== user.techId && Object.keys(c.set || {}).some(k => !SHARED_FIELDS.has(k))) return 'This job belongs to another technician';
   if (c.op === 'row' && c.doc === 'invoices' && ex && LOCKED_INVOICE.has(ex.d.status)) return 'This invoice is already issued';
   return '';
+}
+/* ---------- recycle bin ----------
+ * A record deleted on any screen is kept for TRASH_DAYS days in the hidden document TRASH. It is never sent to screens or phones.
+ * Restoring writes it back as a normal new record, so every screen receives it like any other change. */
+const TRASH_DOCS = new Set(['customers', 'assets', 'contracts', 'tickets', 'invoices', 'suppliers', 'techs', 'parts', 'machineParts', 'emps', 'FLEET', 'pyRuns', 'expenses', 'exRec', 'prs', 'pos', 'stockReqs', 'svcItems', 'bankTx', 'pm', 'PJ', 'QT', 'SO', 'CPO', 'ERP']);
+const TRASH_DAYS = +process.env.TRASH_DAYS || 30, TRASH_MAX = 3000, DAY_MS = 86400000;
+const trashLabel = d => { for (const f of ['name', 'nameAr', 'ar', 'title', 'subject', 'desc', 'description', 'number', 'no', 'num', 'code', 'sku', 'plate', 'id']) { const v = d && d[f]; if (typeof v === 'string' && v.trim()) return v.trim().slice(0, 80); if (typeof v === 'number') return String(v); } return ''; };
+function trashPut(user, entry, ex) {
+  try {
+    if (!TRASH_DOCS.has(entry.doc) || !ex || ex.t !== 'row' || !ex.d || typeof ex.d !== 'object') return;
+    const id = 'x' + (rev + 1) + '-' + crypto.randomBytes(3).toString('hex');
+    const e = { op: 'row', doc: 'TRASH', key: '', id, c: 'server', unset: [], set: { doc: entry.doc, key: entry.key, rid: entry.id, label: trashLabel(ex.d), by: user.username, byName: user.name || user.username, at: Date.now(), data: JSON.parse(JSON.stringify(ex.d)) } };
+    if (DB.refuse(e)) return;
+    rev++; e.rev = rev; applyChange(e); record(e);
+  } catch (err) { log('Recycle bin: could not keep a deleted record:', err.message); }
+}
+function trashList() {
+  const out = [];
+  for (const [p, it] of items) if (it.t === 'row' && p.startsWith('TRASH' + SEP)) out.push(Object.assign({ id: p.split(SEP)[2] }, it.d));
+  return out.sort((a, b) => b.at - a.at);
+}
+function trashDrop(ids) { for (const id of ids) { const e = { op: 'del', doc: 'TRASH', key: '', id, c: 'server' }; rev++; e.rev = rev; applyChange(e); record(e); } }
+function trashClean() {
+  try {
+    const all = trashList(), cut = Date.now() - TRASH_DAYS * DAY_MS;
+    const drop = all.filter(x => x.at < cut).concat(all.filter(x => x.at >= cut).slice(TRASH_MAX));
+    if (drop.length) { trashDrop(drop.map(x => x.id)); log('Recycle bin: removed ' + drop.length + ' items older than ' + TRASH_DAYS + ' days'); }
+  } catch (err) { log('Recycle bin clean-up failed:', err.message); }
 }
 const loginTries = new Map();
 const clientIp = req => (process.env.TRUST_PROXY === '1' && String(req.headers['x-forwarded-for'] || '').split(',')[0].trim()) || req.socket.remoteAddress;
@@ -384,6 +412,30 @@ async function route(req, res, url, body) {
     return json(200, { tid, day, points: pts.map(x => [x.at, x.lat, x.lng, x.spd, x.acc]) });
   }
 
+  if (p === '/api/trash' && m === 'GET') {
+    if (user.role !== 'admin' && user.role !== 'limited') return fail(403, 'Not allowed');
+    const list = trashList().filter(x => canWrite(user, x.doc)).map(x => ({ id: x.id, doc: x.doc, key: x.key, rid: x.rid, label: x.label, by: x.byName || x.by, at: x.at, days: Math.max(0, Math.ceil((x.at + TRASH_DAYS * DAY_MS - Date.now()) / DAY_MS)) }));
+    return json(200, { list, days: TRASH_DAYS });
+  }
+  if (p === '/api/trash/restore' && m === 'POST') {
+    if (user.role !== 'admin' && user.role !== 'limited') return fail(403, 'Not allowed');
+    const id = String((body || {}).id || ''), it = items.get(P('TRASH', '', id));
+    if (!it) return fail(404, 'This item is no longer in the recycle bin');
+    const t = it.d;
+    if (!canWrite(user, t.doc)) return fail(403, 'Not allowed');
+    if (items.has(P(t.doc, t.key, t.rid))) return fail(409, 'A record with the same number already exists. Change or delete that one first.');
+    const e = { op: 'row', doc: t.doc, key: t.key, id: t.rid, c: 'server', set: t.data, unset: [] };
+    rev++; e.rev = rev; applyChange(e); record(e); auditWrite(user, e, null);
+    trashDrop([id]);
+    await saved(); announce();
+    return json(200, { ok: true, doc: t.doc });
+  }
+  if (p === '/api/trash/purge' && m === 'POST') {
+    if (user.role !== 'admin') return fail(403, 'Admin only');
+    const b = body || {}, ids = b.all ? trashList().map(x => x.id) : [String(b.id || '')].filter(id => items.has(P('TRASH', '', id)));
+    trashDrop(ids); await saved();
+    return json(200, { ok: true, removed: ids.length });
+  }
   if (p === '/api/audit' && m === 'GET') {
     if (user.role !== 'admin') return fail(403, 'Admin only');
     const month = String(url.searchParams.get('month') || new Date().toISOString().slice(0, 7)), lim = Math.min(500, +url.searchParams.get('limit') || 100);
@@ -456,6 +508,7 @@ async function route(req, res, url, body) {
       if (c.doc === 'USERS' && c.op === 'del' && entry.id === user.id) continue;
       const bad = DB.refuse(entry); if (bad) { log('Refused', user.username, c.op, c.doc, entry.id || c.key, bad); if (!denied.includes(c.doc)) denied.push(c.doc); continue; }
       const before = (entry.op === 'row' && items.get(P(entry.doc, entry.key, entry.id))) ? Object.assign({}, items.get(P(entry.doc, entry.key, entry.id)).d) : null;
+      if (entry.op === 'del') trashPut(user, entry, items.get(P(entry.doc, entry.key, entry.id)));
       rev++; entry.rev = rev; applyChange(entry); record(entry); n++; auditWrite(user, entry, before); pushForChange(Object.assign({ isNew: c.isNew }, c));
     }
     if (sinceTrim > 3000) trimChanges();
@@ -593,7 +646,7 @@ let CONN = null;
  *  3. a push that deletes many records, or removes fields from many, saves a copy first. */
 const RUNFILE = path.join(DATA, 'last-run.json');
 const CODE_ID = (() => { try { const h = crypto.createHash('sha1'); for (const f of [__filename, path.join(WEB, 'index.html')]) if (fs.existsSync(f)) h.update(fs.readFileSync(f)); return h.digest('hex').slice(0, 10); } catch (e) { return 'unknown'; } })();
-const dataCount = () => { let n = 0; for (const k of items.keys()) if (!k.startsWith('USERS' + SEP)) n++; return n; };
+const dataCount = () => { let n = 0; for (const k of items.keys()) if (!k.startsWith('USERS' + SEP) && !k.startsWith('TRASH' + SEP)) n++; return n; };
 function writeSnapshot(dir) {
   fs.mkdirSync(dir, { recursive: true });
   for (const f of ['connectors.json', 'connectors-session.json', 'zatca.json', 'zatca-key.pem', 'zatca-chain.json', 'zatca-docs.jsonl', 'secret.key']) { const src = path.join(DATA, f); if (fs.existsSync(src)) fs.copyFileSync(src, path.join(dir, f)); }
@@ -627,6 +680,7 @@ async function start() {
   seedUsers(); await DB.flush();
   CONN = require('./connectors')({ DATA, log, items, P, apply: applyList, seen: SEEN, saveSeen });
   dailyBackup(); setInterval(dailyBackup, 6 * 3600 * 1000).unref();
+  trashClean(); setInterval(trashClean, 6 * 3600 * 1000).unref();
   server.listen(PORT, HOST, () => log('ServicePro server on http://' + (HOST === '0.0.0.0' ? 'localhost' : HOST) + ':' + PORT + '  records: ' + 'MongoDB database "' + DB.name + '"' + '  revision ' + rev));
 }
 setInterval(() => { if (sinceTrim > 0) trimChanges(); }, 10 * 60 * 1000).unref();

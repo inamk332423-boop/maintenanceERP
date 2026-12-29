@@ -113,6 +113,45 @@ const safetyDirs = () => { const d = path.join(DATA, 'backups', 'safety'); retur
   ok(h7.records === 5, 'the original database is accepted again (' + h7.records + ' records)');
   await stop(s);
 
+  /* 8. recycle bin */
+  s = start(WEBS[1]); await ready(s);
+  const tk = (await api(s, '/api/login', { username: 'admin', password: 'Test#Admin2026' })).token;
+  const state = async () => api(s, '/api/state', null, tk);
+  const binList = async (sv, t) => { const r = await api(sv, '/api/trash', null, t); r.list = r.list.filter(x => x.doc === 'customers' || x.doc === 'notifs'); return r; };
+  const cust = async () => { const d = (await state()).docs; return d.customers ? (d.customers.rows[''] || []).map(x => x.id) : []; };
+  await api(s, '/api/push', { client: 't', changes: [{ op: 'row', doc: 'customers', key: '', id: 'C1', set: { name: 'Acme Trading', phone: '0500000000' }, isNew: true }] }, tk);
+  ok((await cust()).includes('C1'), 'bin: customer created');
+  await api(s, '/api/push', { client: 't', changes: [{ op: 'del', doc: 'customers', key: '', id: 'C1' }] }, tk);
+  ok(!(await cust()).includes('C1'), 'bin: customer deleted from the live data');
+  let tr = await binList(s, tk);
+  ok(tr.list.length === 1 && tr.list[0].label === 'Acme Trading' && tr.list[0].doc === 'customers', 'bin: the deleted customer is listed with its name');
+  ok(!(await state()).docs.TRASH, 'bin: the bin is never sent to screens');
+  const rs = await api(s, '/api/trash/restore', { id: tr.list[0].id }, tk);
+  ok(rs.ok, 'bin: restore works');
+  const back = ((await state()).docs.customers.rows[''] || []).find(x => x.id === 'C1');
+  ok(back && back.d.name === 'Acme Trading' && back.d.phone === '0500000000', 'bin: the restored customer has all its data');
+  ok((await binList(s, tk)).list.length === 0, 'bin: restored item left the bin');
+  ok((await api(s, '/api/trash/restore', { id: tr.list[0].id }, tk)).error, 'bin: restoring twice is refused');
+  await api(s, '/api/push', { client: 't', changes: [{ op: 'del', doc: 'customers', key: '', id: 'C1' }, { op: 'row', doc: 'customers', key: '', id: 'C2', set: { name: 'Other' }, isNew: true }] }, tk);
+  await api(s, '/api/push', { client: 't', changes: [{ op: 'row', doc: 'customers', key: '', id: 'C1', set: { name: 'New C1' }, isNew: true }] }, tk);
+  tr = await binList(s, tk);
+  const rc = await api(s, '/api/trash/restore', { id: tr.list[0].id }, tk);
+  ok(/already exists/.test(rc.error || ''), 'bin: restoring onto a record with the same id is refused (' + (rc.error || 'no error') + ')');
+  ok(((await state()).docs.customers.rows[''] || []).find(x => x.id === 'C1').d.name === 'New C1', 'bin: the newer record was not overwritten');
+  await api(s, '/api/push', { client: 't', changes: [{ op: 'del', doc: 'notifs', key: '', id: 'n1' }, { op: 'row', doc: 'notifs', key: '', id: 'n1', set: { text: 'x' }, isNew: true }] }, tk);
+  await api(s, '/api/push', { client: 't', changes: [{ op: 'del', doc: 'notifs', key: '', id: 'n1' }] }, tk);
+  ok((await binList(s, tk)).list.every(x => x.doc !== 'notifs'), 'bin: busy lists such as alerts are not kept');
+  const pu = await api(s, '/api/trash/purge', { id: tr.list[0].id }, tk);
+  ok(pu.removed === 1 && (await binList(s, tk)).list.length === 0, 'bin: delete forever removes it');
+  await api(s, '/api/push', { client: 't', changes: [{ op: 'del', doc: 'customers', key: '', id: 'C2' }] }, tk);
+  ok((await binList(s, tk)).list.length === 1, 'bin: another deleted item is listed');
+  await stop(s);
+  await sleep(2500);
+  s = start(WEBS[1], { TRASH_DAYS: '0.00002' }); await ready(s);
+  const tk2 = (await api(s, '/api/login', { username: 'admin', password: 'Test#Admin2026' })).token;
+  ok((await binList(s, tk2)).list.length === 0, 'bin: items older than the keep time are removed at start');
+  await stop(s);
+
   fs.rmSync(TMP, { recursive: true, force: true });
   console.log(fails ? '\n' + fails + ' FAILED' : '\nALL PASSED');
   process.exit(fails ? 1 : 0);

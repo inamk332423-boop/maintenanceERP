@@ -11,6 +11,7 @@ Updating the software replaces the **program** (`index.html` and `server/`). The
 | Safety copy on every new version | `server/server.js` | The first start after the code changed saves all records to `<data>/backups/safety/<time>-before-update` (the last 20 are kept), before anything else happens. |
 | Wrong database refused | `server/server.js` | If the last run had records and the database is now empty (wrong `MONGODB_URL` or `MONGODB_DB`), the server **stops** and changes nothing. Start once with `ALLOW_EMPTY_DATABASE=1` only if an empty database is really intended. |
 | Copy before a mass change | `server/server.js` | A push that deletes 20 or more records, or removes fields from 50 or more, saves a copy first (at most one every 10 minutes). |
+| Recycle bin | `server/server.js`, Settings > Recycle bin | A customer, supplier, employee, invoice, job sheet, vehicle, project and other business records deleted on any screen are kept on the server for 30 days. Admins and limited admins can restore them; only a full admin can delete them forever. Restoring is refused if a record with the same number already exists. It does not cover edits to a record (the activity log shows those) or busy lists such as alerts. |
 | Daily copy | `server/server.js` | `<data>/backups/<date>`, 14 days kept. |
 | Phones keep their saved copy | `index.html` | Changing the data version no longer clears a browser's saved data, so changes a phone has not sent yet are not lost. |
 
