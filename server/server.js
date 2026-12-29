@@ -341,6 +341,14 @@ async function route(req, res, url, body) {
     return r.code === 200 ? json(200, r.out) : fail(r.code, r.error);
   }
 
+  /* a backup file is downloaded with a one-time ticket that an admin asked for a minute ago (the file can be large, so it is streamed) */
+  if (p === '/api/backups/download' && m === 'GET') {
+    const f = BK && BK.take(url.searchParams.get('t'));
+    if (!f) return fail(403, 'This download link has expired. Ask for a new one.');
+    res.writeHead(200, { 'Content-Type': 'application/gzip', 'Content-Length': f.size, 'Content-Disposition': 'attachment; filename="' + f.name + '"', 'Cache-Control': 'no-store' });
+    return fs.createReadStream(f.file).pipe(res);
+  }
+
   const user = tokenUser(req);
   if (!user) return fail(401, 'Please sign in again.');
   const who = publicUser(user);
@@ -412,6 +420,22 @@ async function route(req, res, url, body) {
     return json(200, { tid, day, points: pts.map(x => [x.at, x.lat, x.lng, x.spd, x.acc]) });
   }
 
+  if (p.startsWith('/api/backups')) {
+    if (user.role !== 'admin') return fail(403, 'Admin only');
+    if (!BK) return fail(503, 'Backups are starting. Try again in a moment.');
+    if (p === '/api/backups' && m === 'GET') return json(200, await BK.info());
+    if (p === '/api/backups/run' && m === 'POST') {
+      if (BK.isRunning()) return fail(409, 'A backup is already running');
+      BK.run('manual', user.username).catch(e => log('Manual backup failed:', e.message));
+      return json(200, { started: true });
+    }
+    if (p === '/api/backups/ticket' && m === 'POST') {
+      const name = String((body || {}).name || ''), t = BK.ticket(name);
+      if (!t) return fail(404, 'That backup file no longer exists');
+      DB.audit({ at: Date.now(), by: user.username, role: user.role, op: 'download', doc: 'backups', key: '', id: name, f: {} }); log('Backup download prepared:', name, 'for', user.username);
+      return json(200, { t });
+    }
+  }
   if (p === '/api/trash' && m === 'GET') {
     if (user.role !== 'admin' && user.role !== 'limited') return fail(403, 'Not allowed');
     const list = trashList().filter(x => canWrite(user, x.doc)).map(x => ({ id: x.id, doc: x.doc, key: x.key, rid: x.rid, label: x.label, by: x.byName || x.by, at: x.at, days: Math.max(0, Math.ceil((x.at + TRASH_DAYS * DAY_MS - Date.now()) / DAY_MS)) }));
@@ -638,6 +662,7 @@ let SEEN = readJson(path.join(DATA, 'connectors-seen.json'), {});
 const saveSeen = () => DB.setting('portal-seen', SEEN);
 const ZAT = require('./zatca')({ DATA, log });
 let CONN = null;
+let BK = null;   // server backups (backup.js)
 
 /* ---------- safe updates ----------
  * An update must never lose records. Three guards:
@@ -679,6 +704,8 @@ async function start() {
   startGuard();
   seedUsers(); await DB.flush();
   CONN = require('./connectors')({ DATA, log, items, P, apply: applyList, seen: SEEN, saveSeen });
+  BK = require('./backup')({ DATA, log, snapshot: () => ({ rev, items: [...items.entries()] }), mongoUrl: process.env.MONGODB_URL, mongoDb: () => DB.name, audit: line => DB.audit(line) });
+  BK.start();
   dailyBackup(); setInterval(dailyBackup, 6 * 3600 * 1000).unref();
   trashClean(); setInterval(trashClean, 6 * 3600 * 1000).unref();
   server.listen(PORT, HOST, () => log('ServicePro server on http://' + (HOST === '0.0.0.0' ? 'localhost' : HOST) + ':' + PORT + '  records: ' + 'MongoDB database "' + DB.name + '"' + '  revision ' + rev));

@@ -36,6 +36,9 @@ MONGODB_DB=${MONGODB_DB:-}
 ANTHROPIC_API_KEY='${ANTHROPIC_API_KEY:-}'
 ANTHROPIC_MODEL=${ANTHROPIC_MODEL:-}
 PUSH_CONTACT=${PUSH_CONTACT:-mailto:admin@$DOMAIN}
+BACKUP_HOUR=${BACKUP_HOUR:-}
+BACKUP_KEEP=${BACKUP_KEEP:-}
+BACKUP_COPY_TO=${BACKUP_COPY_TO:-}
 ENV
 cp "$SRC/deploy/servicepro.service" /etc/systemd/system/servicepro.service
 cat > /etc/caddy/Caddyfile <<CADDY

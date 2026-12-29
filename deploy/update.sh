@@ -27,7 +27,7 @@ if command -v mongodump >/dev/null 2>&1; then
 elif [ "${SKIP_MONGODUMP:-}" = "1" ]; then
   echo "WARNING: no database copy was made (SKIP_MONGODUMP=1). Make sure your MongoDB host keeps its own backups."
 else
-  echo "mongodump is not installed, so there would be no copy of the database. Install it (apt install mongodb-database-tools),"
+  echo "mongodump is not installed, so there would be no copy of the database. Install MongoDB Database Tools (mongodb.com/docs/database-tools/installation),"
   echo "or, if your MongoDB host keeps backups you trust, run:  sudo SKIP_MONGODUMP=1 bash deploy/update.sh"; exit 1
 fi
 

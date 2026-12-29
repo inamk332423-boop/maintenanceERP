@@ -10,7 +10,7 @@ Work down this list once, in order. Each line says who does it. Tick it off and 
 - [ ] Optional, for reading documents: create an API key at console.anthropic.com, set a monthly spend limit there, and put it in the server settings as `ANTHROPIC_API_KEY` (`/etc/servicepro.env` or `.env`). Restart. Never paste the key in chat or commit it. Without it, the document boxes ask you to type the details.
 - [ ] Run `ADMIN_PASSWORD='...' bash deploy/check.sh https://your-address`. Every line must say OK.
 - [ ] If the old server already holds records, run `deploy/update.sh` (it copies the old records into MongoDB once). Keep the old data folder until the rehearsal is finished.
-- [ ] Back-ups: daily MongoDB back-up (`mongodump` or the host's back-ups) **and** a copy of `/var/lib/servicepro` (keys, files, portal settings). Do one test restore.
+- [ ] Back-ups: install MongoDB Database Tools so the nightly server backup includes the database and photos, set `BACKUP_COPY_TO` to a place off the server, press **Back up now** once and check it works; daily MongoDB back-up (`mongodump` or the host's back-ups) **and** a copy of `/var/lib/servicepro` (keys, files, portal settings). Do one test restore.
 
 ## B. Company set-up (administrator, first day)
 

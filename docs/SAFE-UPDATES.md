@@ -11,11 +11,24 @@ Updating the software replaces the **program** (`index.html` and `server/`). The
 | Safety copy on every new version | `server/server.js` | The first start after the code changed saves all records to `<data>/backups/safety/<time>-before-update` (the last 20 are kept), before anything else happens. |
 | Wrong database refused | `server/server.js` | If the last run had records and the database is now empty (wrong `MONGODB_URL` or `MONGODB_DB`), the server **stops** and changes nothing. Start once with `ALLOW_EMPTY_DATABASE=1` only if an empty database is really intended. |
 | Copy before a mass change | `server/server.js` | A push that deletes 20 or more records, or removes fields from 50 or more, saves a copy first (at most one every 10 minutes). |
+| Nightly server backup | `server/backup.js`, Settings > Backup and restore | Every night (02:00 server time, `BACKUP_HOUR`) and whenever an admin presses **Back up now**: a records file and, when MongoDB Database Tools (`mongodump`) are installed, a full database copy with photos. The newest 14 of each are kept (`BACKUP_KEEP`). Admins can download them from the same page. |
+| Copy to another place | `BACKUP_COPY_TO` | Every new backup file is also copied to that folder (a mounted network drive or a synced cloud folder) and checked by size. |
+| Warning when backups stop | Dashboard (admins) | A red card appears when there has been no successful backup for 36 hours or the last one failed. |
 | Recycle bin | `server/server.js`, Settings > Recycle bin | A customer, supplier, employee, invoice, job sheet, vehicle, project and other business records deleted on any screen are kept on the server for 30 days. Admins and limited admins can restore them; only a full admin can delete them forever. Restoring is refused if a record with the same number already exists. It does not cover edits to a record (the activity log shows those) or busy lists such as alerts. |
 | Daily copy | `server/server.js` | `<data>/backups/<date>`, 14 days kept. |
 | Phones keep their saved copy | `index.html` | Changing the data version no longer clears a browser's saved data, so changes a phone has not sent yet are not lost. |
 
 `/api/health` shows `records` (number of records) and `code` (which program version runs). `deploy/update.sh` uses them.
+
+## Server backups
+
+* **Where:** Settings > Backup and restore > **Server backups**. It shows the last result, a **Back up now** button and the saved files with **Download**. Files are also in `<data folder>/backups/files` on the server.
+* **Two kinds of file:** `records-<time>.json.gz` (all records, readable, no passwords or private keys) and `mongo-<time>.archive.gz` (the whole database with photos, restore with `mongorestore --gzip --archive=<file> --drop`). The database copy needs **MongoDB Database Tools** on the server: https://www.mongodb.com/docs/database-tools/installation/. Without it the page says so and only the records file is made.
+* **Docker:** the standard image does not include `mongodump`. Use your MongoDB host's own backups there (for example Atlas), and `BACKUP_COPY_TO` for the records file.
+* **Off-site:** set `BACKUP_COPY_TO=/path/to/folder` in `/etc/servicepro.env` (Docker: `.env`) and restart. Point it at a mounted network drive or a cloud-synced folder (for example an `rclone mount`). The copy is checked by size, and the page shows if it failed. Old files in that folder are not deleted by the server.
+* **Settings:** `BACKUP_HOUR` (0 to 23, default 2), `BACKUP_KEEP` (default 14), `BACKUP_COPY_TO`, `MONGODUMP_BIN` (full path to `mongodump` if it is not on the PATH).
+* **Downloaded files hold all company data.** The download link works once, for one minute, and only for admins. Private keys and the ZATCA key are never downloadable from the app: copy `/var/lib/servicepro` yourself.
+* **Test it before handover:** press Back up now, download the database file, and restore it once onto a spare machine.
 
 ## Updating
 
