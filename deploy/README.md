@@ -31,7 +31,7 @@ Install Node.js 20.19+, put `MONGODB_URL` and `ADMIN_PASSWORD` in `server\.env`,
 ## After installing
 * Run the check from any computer: `bash deploy/check.sh https://<domain>` (add `ADMIN_PASSWORD='...'` in front to test sign-in too). Every line must say OK.
 * Phones: open `https://<domain>` once in the browser, sign in, and add it to the Home Screen (iPhone: Share > Add to Home Screen). Android: install `mobile/ServicePro.apk`, enter the same address once.
-* **Updating later:** Ubuntu: `git pull` then `sudo bash deploy/update.sh`. Docker: `git pull` then `docker compose up -d --build`.
+* **Updating later:** Ubuntu: `git pull` then `sudo bash deploy/update.sh` (it copies the data first, checks the record count afterwards and rolls back by itself). Docker: take a `mongodump` first, then `git pull` and `docker compose up -d --build`. Details and the rules for changing the code: `docs/SAFE-UPDATES.md`.
 * Optional `PUSH_CONTACT=mailto:it@yourcompany.com` (in `.env` or `/etc/servicepro.env`) is the contact shown to phone-alert services.
 * Read `docs/HANDOVER.md`.
 * Set up the nightly copy: `deploy/backup.sh`.

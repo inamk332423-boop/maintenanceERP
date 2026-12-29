@@ -294,7 +294,7 @@ async function route(req, res, url, body) {
   if (DB.down && m !== 'GET' && m !== 'HEAD' && p !== '/api/login') return fail(503, 'The database is not available. Try again in a moment.');
   const saved = () => DB.flush();
 
-  if (p === '/api/health') return json(200, { ok: !DB.down, rev, name: 'ServicePro', storage: 'mongodb', setup: [...items.keys()].some(k => !k.startsWith('USERS' + SEP)) });
+  if (p === '/api/health') return json(200, { ok: !DB.down, rev, name: 'ServicePro', storage: 'mongodb', records: dataCount(), code: CODE_ID, setup: [...items.keys()].some(k => !k.startsWith('USERS' + SEP)) });
 
   if (p === '/api/login' && m === 'POST') {
     const ip = clientIp(req) + '|' + String((body || {}).username || '').toLowerCase(), t = loginTries.get(ip) || { n: 0, at: 0 };
@@ -439,6 +439,7 @@ async function route(req, res, url, body) {
     const b = body || {}, list = Array.isArray(b.changes) ? b.changes : [];
     const conflicts = [], denied = [];
     let n = 0;
+    if (list.filter(c => c && c.op === 'del').length >= 20 || list.filter(c => c && c.op === 'row' && c.unset && c.unset.length).length >= 50) bulkCopy();
     for (const c of list) {
       if (!c || typeof c.doc !== 'string' || typeof c.key !== 'string') continue;
       if (!canWrite(user, c.doc)) { if (!denied.includes(c.doc)) denied.push(c.doc); continue; }
@@ -584,8 +585,45 @@ let SEEN = readJson(path.join(DATA, 'connectors-seen.json'), {});
 const saveSeen = () => DB.setting('portal-seen', SEEN);
 const ZAT = require('./zatca')({ DATA, log });
 let CONN = null;
+
+/* ---------- safe updates ----------
+ * An update must never lose records. Three guards:
+ *  1. every start with new code first saves a copy of all records (backups/safety, the last 20 are kept);
+ *  2. a database that is empty while the last run had records is refused (wrong MONGODB_URL or database name);
+ *  3. a push that deletes many records, or removes fields from many, saves a copy first. */
+const RUNFILE = path.join(DATA, 'last-run.json');
+const CODE_ID = (() => { try { const h = crypto.createHash('sha1'); for (const f of [__filename, path.join(WEB, 'index.html')]) if (fs.existsSync(f)) h.update(fs.readFileSync(f)); return h.digest('hex').slice(0, 10); } catch (e) { return 'unknown'; } })();
+const dataCount = () => { let n = 0; for (const k of items.keys()) if (!k.startsWith('USERS' + SEP)) n++; return n; };
+function writeSnapshot(dir) {
+  fs.mkdirSync(dir, { recursive: true });
+  for (const f of ['connectors.json', 'connectors-session.json', 'zatca.json', 'zatca-key.pem', 'zatca-chain.json', 'zatca-docs.jsonl', 'secret.key']) { const src = path.join(DATA, f); if (fs.existsSync(src)) fs.copyFileSync(src, path.join(dir, f)); }
+  writeJsonAtomic(path.join(dir, 'state.json'), { rev, items: [...items.entries()] }); writeJsonAtomic(path.join(dir, 'auth.json'), AUTH);
+}
+function safetyCopy(label) {
+  try {
+    const root = path.join(DATA, 'backups', 'safety'), name = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19) + '-' + label;
+    writeSnapshot(path.join(root, name));
+    const all = fs.readdirSync(root).sort();
+    for (const old of all.slice(0, Math.max(0, all.length - 20))) fs.rmSync(path.join(root, old), { recursive: true, force: true });
+    log('Safety copy saved: backups/safety/' + name + ' (' + dataCount() + ' records)');
+  } catch (e) { log('Safety copy failed', e.message); }
+}
+let lastBulkCopy = 0;
+function bulkCopy() { if (Date.now() - lastBulkCopy < 10 * 60 * 1000) return; lastBulkCopy = Date.now(); safetyCopy('before-bulk-change'); }
+function rememberRun() { try { writeJsonAtomic(RUNFILE, { code: CODE_ID, records: dataCount(), at: Date.now() }); } catch (e) { log('Could not write last-run.json', e.message); } }
+function startGuard() {
+  const run = readJson(RUNFILE, null), n = dataCount();
+  if (run && run.records > 0 && n === 0 && !process.env.ALLOW_EMPTY_DATABASE) {
+    log('STOPPED. The last run had ' + run.records + ' records, but this database has none. Is MONGODB_URL or MONGODB_DB pointing at the wrong database? Nothing was changed. If an empty database is really what you want, start once with ALLOW_EMPTY_DATABASE=1.');
+    process.exit(1);
+  }
+  if (n > 0 && (!run || run.code !== CODE_ID)) safetyCopy('before-update');
+  rememberRun();
+}
+
 async function start() {
   await load();
+  startGuard();
   seedUsers(); await DB.flush();
   CONN = require('./connectors')({ DATA, log, items, P, apply: applyList, seen: SEEN, saveSeen });
   dailyBackup(); setInterval(dailyBackup, 6 * 3600 * 1000).unref();
@@ -596,11 +634,9 @@ setInterval(() => { if (sinceTrim > 0) trimChanges(); }, 10 * 60 * 1000).unref()
 function dailyBackup() {
   try {
     const day = new Date().toISOString().slice(0, 10), dir = path.join(DATA, 'backups', day);
-    if (fs.existsSync(dir)) return;
-    fs.mkdirSync(dir, { recursive: true });
-    for (const f of ['connectors.json', 'connectors-session.json', 'zatca.json', 'zatca-key.pem', 'zatca-chain.json', 'zatca-docs.jsonl', 'secret.key']) { const src = path.join(DATA, f); if (fs.existsSync(src)) fs.copyFileSync(src, path.join(dir, f)); }
-    writeJsonAtomic(path.join(dir, 'state.json'), { rev, items: [...items.entries()] }); writeJsonAtomic(path.join(dir, 'auth.json'), AUTH);
-    const all = fs.readdirSync(path.join(DATA, 'backups')).sort();
+    if (fs.existsSync(dir)) { rememberRun(); return; }
+    writeSnapshot(dir); rememberRun();
+    const all = fs.readdirSync(path.join(DATA, 'backups')).filter(d => /^\d{4}-\d\d-\d\d$/.test(d)).sort();
     for (const old of all.slice(0, Math.max(0, all.length - 14))) fs.rmSync(path.join(DATA, 'backups', old), { recursive: true, force: true });
     log('Daily backup saved: backups/' + day);
   } catch (e) { log('Backup failed', e.message); }
