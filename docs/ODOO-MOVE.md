@@ -12,8 +12,9 @@ Tick *I want to update data* **off**. Choose Excel (.xlsx) and keep the Odoo col
 | Inventory > Products | Internal Reference, Name, Sales Price, Cost, On Hand | **Inventory** (SKU, Part, Main warehouse, Reorder level, Price). Products with no stock are added on the Products page |
 | Project > Projects | Name, Customer, Project Manager, Start Date, End Date, Status | **Projects** |
 | Project > Tasks | Title, Project, Stage, Assignees, Deadline, Priority, Allocated Time, Description | **Project tasks** |
-| Employees | Name, Job Position, Department, Mobile | Employees page, typed in from the export (no Excel import yet) |
-| Fleet | Licence Plate, Model, Driver | Vehicle register, typed in from the export (no Excel import yet) |
+| Employees | Name, Job Position, Department, Mobile | Reports > Excel export and import > **Employees** (needs Name (English) and Nationality; salary columns are optional and default to 0) |
+| Fleet | Licence Plate, Model, Driver | Reports > Excel export and import > **Vehicles (registration)** (columns Plate, Model or Make + Model, Assigned technician; a Model like `Toyota/Hilux` is split into make and model) |
+| Contacts that are vendors | Name, Phone, Tax ID, Street, City | Reports > Excel export and import > **Suppliers** (VAT must start and end with 3 and have 15 digits) |
 | Accounting > Customers > Invoices (open ones) | Number, Customer, Date, Total, Amount Due | Keep the Excel file as a record, then enter opening balances with the accountant |
 | Accounting > Vendors > Bills (open ones) | Number, Vendor, Date, Total, Amount Due | same |
 | Documents | download the folders (Odoo: select all > Download) | Documents > **Upload a folder** |
@@ -24,7 +25,7 @@ Also ask Odoo support for a **full database backup** (Odoo customer portal > Dat
 
 1. Reports > **Excel export and import**. For the list you want, press **Template** to see the exact column names. Rename the columns of the Odoo export to match, or copy the data into the template.
 2. Press **Import Excel**, choose the file. ServicePro checks every row and shows *ready*, *skipped (already exists)* and *errors* **before anything is saved**. Fix the errors in the file and import again. Nothing is saved until you press **Import**.
-3. Import in this order: **Customers, then Projects, then Project tasks** (a task needs its project, a project needs its customer).
+3. Import in this order: **Customers, then Projects, then Project tasks**. Employees, vehicles and suppliers can be imported at any time (vehicles match a technician by name, so create the technician first) (a task needs its project, a project needs its customer).
 
 ### Project columns
 
