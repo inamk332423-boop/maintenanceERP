@@ -1,0 +1,4 @@
+cd /var/www/maintenanceerp && git pull origin main && pm2 restart maintenanceerp && pm2 save
+
+command for deploy on the mypaperlessoffice.com 
+
