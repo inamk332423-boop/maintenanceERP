@@ -2870,9 +2870,10 @@ function pyDefaults(e,month){var inp={ot:'',bonus:'',oth:'',absDays:0,misuse:0,m
   var cost=0;vehRows(e.tech).forEach(function(r){if(r.date.slice(0,7)===month)cost+=r.cost});inp.misuse=Math.round(cost*100)/100}return inp}
 function pyEmp(id){return emps.find(function(e){return e.id===id})}
 /* every active technician in the employee list also gets a technician record, so they show in crews, planning, tools, penalties and job assignment */
-function syncTechs(){var made=0;emps.forEach(function(e){if(!e.active||!(e.dept==='tech'||/techni/i.test(e.title||'')))return;if(e.tech&&techs.some(function(t){return t.id===e.tech}))return;
+function mapSpot(tn){return {x:110+((tn*67)%290),y:35+((tn*43)%185)}}
+function syncTechs(){var made=0;techs.forEach(function(t){var m=/^t(\d+)$/.exec(t.id);if(m&&+m[1]>1&&t.x===100&&t.y===100){var sp=mapSpot(+m[1]);t.x=sp.x;t.y=sp.y}});emps.forEach(function(e){if(!e.active||!(e.dept==='tech'||/techni/i.test(e.title||'')))return;if(e.tech&&techs.some(function(t){return t.id===e.tech}))return;
  var tn=0;techs.forEach(function(t){var m=/^t(\d+)$/.exec(t.id);if(m)tn=Math.max(tn,+m[1])});tn++;var tid='t'+tn,ini=String(e.name||'T').trim().split(/\s+/).slice(0,2).map(function(w){return w.charAt(0).toUpperCase()}).join('');
- techs.push({id:tid,badge:'TB-'+(1040+tn),mobile:e.mobile||e.phone||'',name:e.name,ar:e.nameAr||e.name,area:'',ini:ini||'T',x:100,y:100});att[tid]={sessions:[],hist:[]};e.tech=tid;made++});return made}
+ techs.push({id:tid,badge:'TB-'+(1040+tn),mobile:e.mobile||e.phone||'',name:e.name,ar:e.nameAr||e.name,area:'',ini:ini||'T',x:mapSpot(tn).x,y:mapSpot(tn).y});att[tid]={sessions:[],hist:[]};e.tech=tid;made++});return made}
 function pyLines(r){return r.lines.map(function(l){var e=r.status==='draft'?(pyEmp(l.eid)||l.snap):l.snap;return {l:l,e:e,c:r.status==='draft'?payCalc(e,l.inp,r.month):l.calc}})}
 function pyTotals(r){var t={gross:0,gosiEmp:0,abs:0,misuse:0,adv:0,oth:0,ded:0,net:0,gosiEr:0,eosb:0,cost:0};pyLines(r).forEach(function(x){Object.keys(t).forEach(function(k){t[k]+=x.c[k]||0})});return t}
 function pyNew(month){if(pyRuns.some(function(r){return r.month===month}))return null;var r={id:'PAY-'+month,month:month,status:'draft',created:Date.now(),by:state.user?state.user.name:'',lines:emps.filter(function(e){return e.active}).map(function(e){return {eid:e.id,inp:pyDefaults(e,month)}}),je:'',paid:null};pyRuns.unshift(r);return r}
