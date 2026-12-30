@@ -2674,7 +2674,7 @@ function lmRefresh(){if(!LM||(state.page!=='livemap'&&state.page!=='crew'&&state
 function lmInit(){var el=$('#lmap');if(!el){if(LM){try{LM.map.remove()}catch(e){}LM=null}return}
  lmLoad().then(function(){var e2=$('#lmap');if(!e2||(state.page!=='livemap'&&state.page!=='crew'&&state.page!=='live'))return;if(LM&&LM.el===e2){lmRefresh();return}
   if(LM){try{LM.map.stop();LM.map.remove()}catch(e){}LM=null}e2.innerHTML='';var v=state.lmView||{c:[24.5,44.5],z:5},map=window.L.map(e2,{zoomAnimation:false,fadeAnimation:false,markerZoomAnimation:false}).setView(v.c,v.z);
-  window.L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:18,attribution:'&copy; OpenStreetMap contributors'}).addTo(map);
+  window.L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:18,referrerPolicy:'origin',attribution:'&copy; OpenStreetMap contributors'}).addTo(map);
   map.on('moveend',function(){var c=map.getCenter();state.lmView={c:[c.lat,c.lng],z:map.getZoom()}});
   map.on('dragstart',function(){if(state.lmFollow){state.lmFollow='';lmRefresh()}});
   LM={map:map,el:e2,mk:{},ln:{},tr:{}};lmRefresh();if(!state.lmView)lmFit();setTimeout(function(){if(LM)LM.map.invalidateSize()},200)},function(){var e3=$('#lmap');if(e3)e3.innerHTML='<div class="empty" style="padding:30px">'+tr('The map could not be loaded. Check the internet connection.')+'</div>'})}
