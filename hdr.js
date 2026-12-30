@@ -1,0 +1,2 @@
+const fs=require('fs');const [,,dir,...names]=process.argv;
+for(const n of names){const t=fs.readFileSync(dir+'/'+n+'.csv','utf8');const first=t.slice(t.charCodeAt(0)===0xFEFF?1:0).split(/\r?\n/)[0];const cols=first.split(',');const want=cols.filter(c=>/(^id$|product_id|partner_id|move_id|order_id|invoice|reconcile|payment|account_id|location|lot|picking|currency|date$|^name$|state|amount|debit|credit|reconciled|matching|ref$)/i.test(c));console.log('\n'+n+' ('+cols.length+' cols): '+want.slice(0,40).join(', '))}
