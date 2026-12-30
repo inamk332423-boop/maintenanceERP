@@ -1625,7 +1625,7 @@ function topbar(){var off=state.view==='office';var pg=state.page==='newjob'?'or
 function odooBar(){if(state.view!=='office'||state.page==='home'||state.page==='dashboard')return '';var g=pageGroup();if(!g)return '';var grp=navFor().find(function(x){return x[0]===g});if(!grp)return '';
  var cats=[],by={};grp[1].forEach(function(x){var c=x[3]||'';if(!by[c]){by[c]=[];cats.push(c)}by[c].push(x)});
  var cur=function(x){return state.page===x[0]&&(!x[4]||state.acTab===x[4])};
- var btn=function(x){return '<button type="button" class="odm" data-act="nav" data-p="'+x[0]+'"'+(x[4]?' data-tab="'+x[4]+'"':'')+(cur(x)?' aria-current="page"':'')+'>'+tr(x[1])+badge(x[0])+'</button>'};
+ var btn=function(x){return '<button type="button" class="odm" data-act="nav" data-p="'+x[0]+'"'+(x[4]?' data-tab="'+x[4]+'"':'')+(cur(x)?' aria-current="page"':'')+'>'+tr(x[1])+'</button>'};
  var menus=cats.map(function(c){var l=by[c];if(!c||l.length===1)return l.map(btn).join('');var open=state.menu==='od:'+c,on=l.some(cur);
   return '<div class="ddw"><button type="button" class="odm" data-act="menu" data-g="od:'+esc(c)+'" aria-haspopup="true" aria-expanded="'+open+'"'+(on?' aria-current="page"':'')+'>'+tr(c)+' <span aria-hidden="true" class="odcar">&#9662;</span></button>'+(open?'<div class="ddm" role="menu">'+l.map(function(x){return '<button class="ddi" role="menuitem" data-act="nav" data-p="'+x[0]+'"'+(x[4]?' data-tab="'+x[4]+'"':'')+(cur(x)?' aria-current="page"':'')+'><span>'+tr(x[1])+'</span>'+badge(x[0])+'</button>'}).join('')+'</div>':'')+'</div>'}).join('');
  var nTop=cats.reduce(function(n,c){return n+(c&&by[c].length>1?1:by[c].length)},0);
