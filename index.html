@@ -104,7 +104,7 @@ button,select,input,textarea{font:inherit;color:inherit}
 .kpis{grid-template-columns:repeat(auto-fit,minmax(168px,1fr))}
 .kpi{color:var(--ink);text-align:start;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:14px;cursor:pointer;display:flex;flex-direction:column;gap:2px}
 .kpi:hover{border-color:var(--brand)}
-.kpi,.bk{min-width:0;overflow:hidden;box-sizing:border-box}.kpi .v,.bk-v,.fitnum{white-space:nowrap;max-width:100%;display:block}
+.kpi,.bk,.stat3>div,.spind,.pjtile{min-width:0;overflow:hidden;box-sizing:border-box}.stat3 b,.spind b,.pjtile b,.spprice{white-space:nowrap;max-width:100%}.kpi .v,.bk-v,.fitnum{white-space:nowrap;max-width:100%;display:block}
 .kpi .v{font:600 32px var(--font-display);font-variant-numeric:tabular-nums}
 .kpi .v.warn{color:var(--warn)}.kpi .v.crit{color:var(--crit)}.kpi .v.ok{color:var(--ok)}
 .two{grid-template-columns:minmax(0,1.5fr) minmax(0,1fr)}
@@ -3565,14 +3565,14 @@ state.pj={sel:'',tab:'board',q:'',f:'active',form:null,task:'',tdel:'',pdel:'',l
  function later(){if(!busy){busy=1;requestAnimationFrame(fix)}}
  var app=document.getElementById('app');if(app&&window.MutationObserver){new MutationObserver(function(m){later()}).observe(app,{childList:true,subtree:true})}later()})();
 /* big numbers always fit inside their box: the font shrinks until the number fits the width */
-(function(){var SEL='.kpi .v,.bk-v,.fitnum',busy=0;
+(function(){var SEL='.kpi .v,.bk-v,.fitnum,.stat3 b,.spind b,.pjtile b,.spprice',busy=0;
  function fit(){busy=0;var els=document.querySelectorAll(SEL);for(var i=0;i<els.length;i++){var e=els[i];if(!e.offsetParent)continue;
   var key=e.textContent+'|'+e.clientWidth;if(e.getAttribute('data-fk')===key)continue;
   e.style.fontSize='';var w=e.clientWidth;if(!w){continue}
   var fs=parseFloat(getComputedStyle(e).fontSize),n=0;
   while(e.scrollWidth>w+0.5&&fs>10&&n<40){fs-=1;e.style.fontSize=fs+'px';n++}
   e.setAttribute('data-fk',e.textContent+'|'+e.clientWidth)}}
- function later(){if(!busy){busy=1;requestAnimationFrame(fit)}}
+ function later(){if(!busy){busy=1;setTimeout(fit,30)}}
  var app=document.getElementById('app');if(app&&window.MutationObserver){new MutationObserver(later).observe(app,{childList:true,subtree:true,characterData:true})}
  window.addEventListener('resize',later);later()})();
 function pjUser(id){var u=id&&userById(id);return u?u.name:''}
