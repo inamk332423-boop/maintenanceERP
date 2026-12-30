@@ -1763,7 +1763,7 @@ function techRank(t){var a=attStatus(t.id);if(a==='on'&&!techWorking(t))return 0
 function techOrder(){return techOnly().slice().sort(function(x,y){var rx=techRank(x),ry=techRank(y);if(rx!==ry)return rx-ry;if(rx===0)return idleSince(x.id)-idleSince(y.id);return techs.indexOf(x)-techs.indexOf(y)})}
 function liveRow(t){var i=liveInfo(t);var tag,sub,rk=techRank(t),a=attStatus(t.id);
  if(rk===0){tag=pill(tr('Idle')+' · '+fmtMs(Date.now()-idleSince(t.id)),'warn','clock');sub='<span class="small" style="color:var(--warn);font-weight:600">'+tr('Idle since')+' '+hm(idleSince(t.id))+' · '+tr('needs a job')+'</span>'}
- else if(a==='none'){tag=pill(tr('Not punched in'),'crit','alert');sub='<span class="muted small">'+tr('Has not punched in today')+'</span>'}
+ else if(a==='none'){tag=pill(tr('Not punched in'),'crit','alert');sub=''}
  else if(a==='off'){tag=pill(tr('Off duty'),'mute','dot');sub='<span class="muted small">'+tr('Off duty')+'</span>'}
  else{
   if(i.s==='onsite'){tag=pill(tr('On site'),'ok','wrench')}
