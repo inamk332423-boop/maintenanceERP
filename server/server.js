@@ -21,7 +21,7 @@ const DATA = path.resolve(process.env.DATA_DIR || path.join(__dirname, 'data'));
 const WEB = path.resolve(process.env.WEB_DIR || path.join(__dirname, '..'));
 const BLOBS = path.join(DATA, 'blobs');
 const FILES = path.join(DATA, 'files'); /* document files, one plain file each (not inside the records) */
-const MAX_FILE = 40 * 1024 * 1024;
+const MAX_FILE = 200 * 1024 * 1024;
 const MAX_BODY = 80 * 1024 * 1024;
 /* Reading documents (ID cards, CR, VAT, supplier papers) with the Anthropic API. The key stays on the server. */
 const AI_KEY = (process.env.ANTHROPIC_API_KEY || '').trim();

@@ -69,7 +69,7 @@ Integrations → **ZATCA connection** (see `docs/ZATCA.md`). It is **off** until
 
 * **Projects** (menu: Projects). A project has a customer, manager, dates, budget and status, and a task board with four stages (New, In progress, Review, Done). **My tasks** lists every task given to you, across all projects. Due dates show on the calendar.
 * **Project costing.** On the project page, *Costs and income* adds up what you type there **and** every expense, purchase order and invoice that you tag with the project (a *Project* field on the expense form, a *Project* column on Purchase orders, a *Project* field when you review an invoice). Draft invoices are not counted as income until they are issued.
-* **Documents** (menu: Documents). On a live server, files up to 40 MB each are stored as plain files in the server's `files` folder (not inside the records), so hundreds of scans do not slow the app. Use *Upload a folder* to bring a whole folder in; the folder name is kept. Technicians cannot see or open documents or projects.
+* **Documents** (menu: Documents). On a live server, files up to 200 MB each are stored as plain files in the server's `files` folder (not inside the records), so hundreds of scans do not slow the app. Use *Upload a folder* to bring a whole folder in; the folder name is kept. Technicians cannot see or open documents or projects.
 * **Moving from Odoo.** See `docs/ODOO-MOVE.md`.
 
 ## 6c. Document layouts and list screens
