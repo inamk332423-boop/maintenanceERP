@@ -151,6 +151,8 @@ function zip(files) {
   ok(rows(st, 'AC', 'jes').length === 3, 'invoices and payments created no journal entries of their own');
   const lst = await api(s, '/api/odoo/list?kind=custInvoices', null, tk);
   ok(lst.total === 1 && lst.rows[0].number === 'INV/2026/00143', 'imported invoices can be listed');
+  const nums = await api(s, '/api/odoo/numbers?kind=custInvoices', null, tk);
+  ok(nums.numbers.length === 1 && nums.numbers[0] === 'INV/2026/00143', 'document numbers can be listed so files can be matched to records');
   ok(rows(st, 'parts', '').find(p => p.sku === 'HO-1').main === 7, 'stock on hand is 7');
 
   /* 4. run again: nothing new, nothing duplicated */

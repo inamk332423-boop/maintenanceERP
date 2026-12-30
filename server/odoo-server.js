@@ -142,6 +142,11 @@ module.exports = function (X) {
         out.sort((a, b) => String(b.date || b.created || b.number || '').localeCompare(String(a.date || a.created || a.number || '')));
         return json(200, { total: out.length, rows: out.slice(off, off + 50) });
       }
+      if (p === '/api/odoo/numbers' && m === 'GET') { // every document number of one kind, so files can be matched to records by the number in their file name
+        const kind = String(url.searchParams.get('kind') || ''); if (!/^[A-Za-z]+$/.test(kind)) return fail(400, 'Bad kind');
+        const out = []; for (const [pp, it] of items) { if (it.t !== 'row' || !pp.startsWith('ODOO' + SEP + kind + SEP)) continue; if (it.d && it.d.number) out.push(String(it.d.number)); }
+        return json(200, { kind, numbers: out });
+      }
       if (p.startsWith('/api/odoo/file/') && m === 'GET') {
         const key = 'odoo-att-' + String(p.slice(15)).replace(/\D/g, ''), meta = [...items.entries()].find(([pp, it]) => it.t === 'row' && pp.startsWith('ODOO' + SEP + 'attachments' + SEP) && it.d.fileKey === key);
         const buf = meta && await DB.getPhoto(key); if (!buf) return fail(404, 'File not found');
