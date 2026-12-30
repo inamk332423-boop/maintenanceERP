@@ -2866,6 +2866,10 @@ function pyDefaults(e,month){var inp={ot:'',bonus:'',oth:'',absDays:0,misuse:0,m
  inp.absDays=lvUnpaid(e.id,month);if(e.tech){var pn=penMonth(e.tech,month);if(pn>0)inp.oth=pn;var a=att[e.tech];if(a)a.hist.forEach(function(h){if(isoOf(h.d.getTime()).slice(0,7)===month&&h.in==null)inp.absDays++});
   var cost=0;vehRows(e.tech).forEach(function(r){if(r.date.slice(0,7)===month)cost+=r.cost});inp.misuse=Math.round(cost*100)/100}return inp}
 function pyEmp(id){return emps.find(function(e){return e.id===id})}
+/* every active technician in the employee list also gets a technician record, so they show in crews, planning, tools, penalties and job assignment */
+function syncTechs(){var made=0;emps.forEach(function(e){if(!e.active||!(e.dept==='tech'||/techni/i.test(e.title||'')))return;if(e.tech&&techs.some(function(t){return t.id===e.tech}))return;
+ var tn=0;techs.forEach(function(t){var m=/^t(\d+)$/.exec(t.id);if(m)tn=Math.max(tn,+m[1])});tn++;var tid='t'+tn,ini=String(e.name||'T').trim().split(/\s+/).slice(0,2).map(function(w){return w.charAt(0).toUpperCase()}).join('');
+ techs.push({id:tid,badge:'TB-'+(1040+tn),mobile:e.mobile||e.phone||'',name:e.name,ar:e.nameAr||e.name,area:'',ini:ini||'T',x:100,y:100});att[tid]={sessions:[],hist:[]};e.tech=tid;made++});return made}
 function pyLines(r){return r.lines.map(function(l){var e=r.status==='draft'?(pyEmp(l.eid)||l.snap):l.snap;return {l:l,e:e,c:r.status==='draft'?payCalc(e,l.inp,r.month):l.calc}})}
 function pyTotals(r){var t={gross:0,gosiEmp:0,abs:0,misuse:0,adv:0,oth:0,ded:0,net:0,gosiEr:0,eosb:0,cost:0};pyLines(r).forEach(function(x){Object.keys(t).forEach(function(k){t[k]+=x.c[k]||0})});return t}
 function pyNew(month){if(pyRuns.some(function(r){return r.month===month}))return null;var r={id:'PAY-'+month,month:month,status:'draft',created:Date.now(),by:state.user?state.user.name:'',lines:emps.filter(function(e){return e.active}).map(function(e){return {eid:e.id,inp:pyDefaults(e,month)}}),je:'',paid:null};pyRuns.unshift(r);return r}
@@ -4667,7 +4671,7 @@ function setupSig(){var cv=$('#sig');if(!cv)return;var tk=tkOf(state.jobId);if(!
 /* ---------- render ---------- */
 function scrKey(){return [state.view,state.page,state.jobId,state.wiz?state.wiz.step+String(!!state.wiz.done):''].join('|')}
 function tickSla(){document.querySelectorAll('[data-sla]').forEach(function(el){var t=tkOf(el.dataset.sla);if(!t)return;var ms=slaLeft(t);el.textContent=ms<0?tr('Breached')+' '+fmtMs(-ms):fmtMs(ms);el.dataset.s=ms<30*MIN?'crit':ms<90*MIN?'warn':'ok'})}
-function render(){var _tk=tickets,_iv=invoices,_u=state.user;
+function render(){var _tk=tickets,_iv=invoices,_u=state.user;if(syncTechs()&&typeof recSoon==='function')recSoon();
  if(_u&&_u.role==='limited'&&_u.jobScope==='selected'){var _ids=_u.jobs||[];tickets=_tk.filter(function(t){return _ids.indexOf(t.id)>=0});invoices=_iv.filter(function(i){return !i.wo||_ids.indexOf(i.wo)>=0})}
  try{renderInner()}finally{tickets=_tk;invoices=_iv}}
 function renderInner(){var root=$('#app');if(!state.user){langSync();document.documentElement.lang=state.lang;document.documentElement.dir=isRtl()?'rtl':'ltr';root.innerHTML=loginView();return}guard();langSync();var fid=document.activeElement&&document.activeElement.dataset?document.activeElement.dataset.fid:null;
