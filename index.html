@@ -1747,7 +1747,7 @@ function tickLive(){var ids=Object.keys(tracks);
  refreshLive()}
 function refreshLive(){var ph=$('#phlive');var tk=state.jobId&&tkOf(state.jobId);if(ph&&tk){var k=tracks[tk.tech];if(k&&!k.arrived){var l=Math.hypot(k.to.x-k.pos.x,k.to.y-k.pos.y)*0.06;ph.textContent=(!state.online?tr('Offline. Location will be shared when you reconnect.'):k.paused?tr('Stopped. The office can see this.'):tr('Sharing live location with the office'))+' · '+l.toFixed(1)+' km'}}
  if(state.view!=='office')return;
- if(state.page==='livemap'||state.page==='crew')lmRefresh();
+ if(state.page==='livemap'||state.page==='crew'||state.page==='live')lmRefresh();
  var fa=document.activeElement,fid=fa&&fa.dataset&&fa.dataset.act==='tdOpen'?fa.dataset.id:null;
  var m=$('#dmap');if(m)m.outerHTML=dispatchMap(m.dataset.live==='1');var mx=$('#dmapx');if(mx)mx.outerHTML=dispatchMap(true).replace('id="dmap"','id="dmapx"');
  var lp=$('#livepg');if(lp)lp.innerHTML=liveBody();
@@ -1784,8 +1784,8 @@ function techCard(){var rows=techOrder().map(function(t,idx){var jobs=tickets.fi
   return '<tr'+(techRank(t)===0?' style="background:color-mix(in srgb,var(--warn) 10%,transparent)"':'')+'><td>'+(idx+1)+'</td><td><div class="row" style="gap:8px"><span class="av">'+t.ini+'</span><b>'+techBtn(t)+'</b></div></td><td>'+st+'</td><td>'+(function(){var d=dlogToday(t.id);return d?'<b>'+esc(d.plate)+'</b>':'<span class="muted">-</span>'})()+'</td><td>'+(function(){var d=dlogToday(t.id),n=d&&d.helpers?d.helpers.length:0;return n?'<b title="'+esc(helpersTxt(d.helpers))+'">'+n+'</b> <span class="muted small">'+esc(d.helpers.map(helperName).map(function(x){return x.split(' ')[0]}).join(', '))+'</span>':'<span class="muted">0</span>'})()+'</td><td><b>'+jobs.length+'</b><div class="muted small">'+booked(t.id)+' h '+tr('booked')+'</div></td><td><b>'+open.length+'</b><div class="muted small">'+(nx?tr('Next')+' '+hh(nx.start)+' \u00b7 '+esc(nx.id):'-')+'</div></td></tr>'}).join('');
  return '<div class="card stack" id="dtech"><div class="row between wrap"><h2 style="margin:0">'+tr('On-duty staff')+'</h2></div><div class="tw"><table class="tbl" style="min-width:0"><thead><tr><th style="width:46px">'+tr('SN')+'</th><th>'+tr('Name')+'</th><th>'+tr('Status')+'</th><th>'+tr('Vehicle today')+'</th><th>'+tr('Helpers')+'</th><th>'+tr('Assigned jobs')+'</th><th>'+tr('Pending jobs')+'</th></tr></thead><tbody>'+rows+'</tbody></table></div></div>'}
 function liveBody(){var act=techs.filter(function(t){return liveInfo(t).s==='travel'}).length;
- return '<div class="grid two"><div class="stack">'+dispatchMap(true)+'</div><div class="card"><h2>'+tr('Technicians')+'</h2><p class="muted small">'+tr('Click a technician name on the map or in this list to see live activity.')+'</p>'+idleSummary()+liveList()+'<p class="muted small" style="margin-top:10px">'+tr('Location is simulated in this prototype. The real app sends the phone GPS every few seconds.')+'</p></div></div>'}
-function pgLive(){return pagehead(tr('Technician activity'),tr('See what each technician is doing now: moving, stopped, on site or idle.'))+'<div id="livepg">'+liveBody()+'</div>'}
+ return '<div class="grid"><div class="card"><h2>'+tr('Technicians')+'</h2><p class="muted small">'+tr('Click a technician name on the map or in this list to see live activity.')+'</p>'+idleSummary()+liveList()+'<p class="muted small" style="margin-top:10px">'+tr('Location is simulated in this prototype. The real app sends the phone GPS every few seconds.')+'</p></div></div>'}
+function pgLive(){return pagehead(tr('Technician activity'),tr('See what each technician is doing now: moving, stopped, on site or idle.'),'<button class="btn" data-act="lmFit">'+ic('nav')+tr('Show the whole team')+'</button>')+liveMapBlock()+'<div id="livepg">'+liveBody()+'</div>'}
 /* ---------- signature acknowledgement helpers ---------- */
 function fmtDT(ms){var d=new Date(ms);return d.toLocaleDateString('en-GB',{day:'2-digit',month:'short',year:'numeric'})+' · '+d.toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit',second:'2-digit'})}
 function sampleSig(name){var c=document.createElement('canvas');c.width=300;c.height=100;var g=c.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,300,100);g.strokeStyle='#13242C';g.lineWidth=2.2;g.lineCap='round';g.beginPath();var h=sampleHue(name),x=20;g.moveTo(x,60);for(var i=0;i<9;i++){x+=28;g.quadraticCurveTo(x-14,18+((h+i*37)%50),x,62+((h+i*11)%18)-9)}g.stroke();return c.toDataURL('image/png')}
@@ -2660,7 +2660,7 @@ function liveMapBlock(){var rows=lmRows();return '<div class="lmbar"><h2>'+tr('L
 function lmLoad(){if(window.L)return Promise.resolve();if(lmP)return lmP;var b='https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/',l=document.createElement('link');l.rel='stylesheet';l.href=b+'leaflet.min.css';document.head.appendChild(l);lmP=loadScriptOnce(b+'leaflet.min.js');lmP.catch(function(){lmP=null});return lmP}
 function lmIcon(r,sel){return window.L.divIcon({className:'',html:'<div class="lmk lmk-'+r.st+(sel?' sel':'')+'" title="'+esc(nm(r.t.id))+'">'+r.t.ini+'</div>',iconSize:[40,40],iconAnchor:[20,20]})}
 function lmFit(){if(!LM)return;var pts=lmRows().filter(function(r){return lmFiltered(r)&&!r.p.none}).map(function(r){return r.p.ll});if(!pts.length)return;if(pts.length===1)LM.map.setView(pts[0],10);else LM.map.fitBounds(pts,{padding:[50,50],maxZoom:10})}
-function lmRefresh(){if(!LM||(state.page!=='livemap'&&state.page!=='crew'))return;var rows=lmRows();
+function lmRefresh(){if(!LM||(state.page!=='livemap'&&state.page!=='crew'&&state.page!=='live'))return;var rows=lmRows();
  rows.forEach(function(r){var id=r.t.id,ll=r.p.ll,sel=state.lmSel===id,show=lmFiltered(r)&&!r.p.none,m=LM.mk[id];
   if(!m){m=LM.mk[id]=window.L.marker(ll,{icon:lmIcon(r,sel),keyboard:true,title:nm(id),riseOnHover:true});m.on('click',function(){A.lmSel({dataset:{id:id}})})}
   else{m.setLatLng(ll);m.setIcon(lmIcon(r,sel))}
@@ -2672,7 +2672,7 @@ function lmRefresh(){if(!LM||(state.page!=='livemap'&&state.page!=='crew'))retur
   if(state.lmFollow===id)LM.map.panTo(ll,{animate:false})});
  var c=$('#lmchips');if(c)c.innerHTML=lmChips(rows);var s=$('#lmside');if(s)s.innerHTML=lmSideHtml(rows);var l=$('#lmlist');if(l)l.innerHTML=lmListHtml(rows)}
 function lmInit(){var el=$('#lmap');if(!el){if(LM){try{LM.map.remove()}catch(e){}LM=null}return}
- lmLoad().then(function(){var e2=$('#lmap');if(!e2||(state.page!=='livemap'&&state.page!=='crew'))return;if(LM&&LM.el===e2){lmRefresh();return}
+ lmLoad().then(function(){var e2=$('#lmap');if(!e2||(state.page!=='livemap'&&state.page!=='crew'&&state.page!=='live'))return;if(LM&&LM.el===e2){lmRefresh();return}
   if(LM){try{LM.map.stop();LM.map.remove()}catch(e){}LM=null}e2.innerHTML='';var v=state.lmView||{c:[24.5,44.5],z:5},map=window.L.map(e2,{zoomAnimation:false,fadeAnimation:false,markerZoomAnimation:false}).setView(v.c,v.z);
   window.L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:18,attribution:'&copy; OpenStreetMap contributors'}).addTo(map);
   map.on('moveend',function(){var c=map.getCenter();state.lmView={c:[c.lat,c.lng],z:map.getZoom()}});
@@ -6942,7 +6942,7 @@ liveInfo=function(t){if(!LIVE.on)return _liveInfo0(t);var q=LIVE.pos[t.id];if(!q
 lmPos=function(t){if(!LIVE.on)return _lmPos0(t);var q=LIVE.pos[t.id];if(!q)return {ll:CITY_LL.Jeddah,site:null,i:{s:'idle'},none:true};var i=liveInfo(t);return {ll:[q.lat,q.lng],site:lvSite(i.tk),i:i}};
 lmStatus=function(t){if(!LIVE.on)return _lmStatus0(t);var q=LIVE.pos[t.id];if(!q)return attStatus(t.id)==='on'?'idle':'off';var i=liveInfo(t);if(i.s==='travel')return i.stale?'lost':i.stopped?'stopped':'moving';if(i.s==='onsite')return 'onsite';return attStatus(t.id)==='on'?'idle':'off'};
 function lvPollLive(){if(!LIVE.on||!LIVE.ready||!state.user||state.user.role==='technician'||document.hidden)return;
- lvApi('/api/live').then(function(r){var m={};r.list.forEach(function(p){m[p.tid]=p});LIVE.pos=m;if(typeof lmRefresh==='function'&&(state.page==='livemap'||state.page==='crew'))lmRefresh()},function(){})}
+ lvApi('/api/live').then(function(r){var m={};r.list.forEach(function(p){m[p.tid]=p});LIVE.pos=m;if(typeof lmRefresh==='function'&&(state.page==='livemap'||state.page==='crew'||state.page==='live'))lmRefresh()},function(){})}
 var GPS={id:null,last:0,lastLL:null,warned:false,sent:0};
 function gpsWanted(){try{return LIVE.on&&LIVE.ready&&state.user&&state.user.role==='technician'&&state.user.techId&&attStatus(state.user.techId)==='on'}catch(e){return false}}
 function gpsSend(p){var now=Date.now(),ll=[p.coords.latitude,p.coords.longitude],dt=now-GPS.last,moved=GPS.lastLL?lvKm(GPS.lastLL[0],GPS.lastLL[1],ll[0],ll[1]):9;
