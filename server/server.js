@@ -155,8 +155,8 @@ function applyChange(c, replay) {
 const TECH_BLOCK = new Set(['USERS', 'PJ', 'AC', 'CO', 'INT', 'CPO', 'ZREG', 'QT', 'SO', 'pyRuns', 'emps', 'bankTx']);
 const LIMITED_BLOCK = new Set(['USERS']);
 const READ_BLOCK_TECH = new Set(['PJ', 'AC', 'INT', 'CPO', 'QT', 'SO', 'pyRuns', 'emps', 'bankTx', 'ZREG']);
-const canRead = (u, doc, id) => doc === 'TRASH' ? false : u.role !== 'technician' ? true : doc === 'USERS' ? id === u.id : !READ_BLOCK_TECH.has(doc);
-const canWrite = (u, doc) => u.role === 'admin' ? true : u.role === 'limited' ? !LIMITED_BLOCK.has(doc) : !TECH_BLOCK.has(doc);
+const canRead = (u, doc, id) => doc === 'TRASH' || doc === 'ODOO' ? false : u.role !== 'technician' ? true : doc === 'USERS' ? id === u.id : !READ_BLOCK_TECH.has(doc);
+const canWrite = (u, doc) => doc === 'ODOO' ? false : u.role === 'admin' ? true : u.role === 'limited' ? !LIMITED_BLOCK.has(doc) : !TECH_BLOCK.has(doc);
 
 /* ---------- sign-in ---------- */
 const authFile = path.join(DATA, 'auth.json');
@@ -215,7 +215,7 @@ function fullState(user) {
   const arr = [...items.entries()];
   for (const [p, it] of arr) {
     const [doc, key, id] = p.split(SEP);
-    if (doc === 'TRASH' || (user && !canRead(user, doc, id))) continue;
+    if (doc === 'TRASH' || doc === 'ODOO' || (user && !canRead(user, doc, id))) continue;
     const d = docs[doc] || (docs[doc] = { rows: {}, vals: {} });
     if (it.t === 'val') d.vals[key] = it.d;
     else (d.rows[key] || (d.rows[key] = [])).push({ id, d: it.d, r: it.r });
@@ -436,6 +436,7 @@ async function route(req, res, url, body) {
       return json(200, { t });
     }
   }
+  if (p.startsWith('/api/odoo/')) return ODOO.route(req, res, url, body, user, json, fail);
   if (p === '/api/trash' && m === 'GET') {
     if (user.role !== 'admin' && user.role !== 'limited') return fail(403, 'Not allowed');
     const list = trashList().filter(x => canWrite(user, x.doc)).map(x => ({ id: x.id, doc: x.doc, key: x.key, rid: x.rid, label: x.label, by: x.byName || x.by, at: x.at, days: Math.max(0, Math.ceil((x.at + TRASH_DAYS * DAY_MS - Date.now()) / DAY_MS)) }));
@@ -641,11 +642,11 @@ const server = http.createServer((req, res) => {
   if (!url.pathname.startsWith('/api/')) return serveStatic(req, res, url.pathname);
   if (req.method === 'GET' || req.method === 'HEAD' || url.pathname === '/api/events') return answer(req, res, url, null);
   let size = 0; const parts = [];
-  const rawFile = url.pathname === '/api/files' && req.method === 'POST';
-  const limit = rawFile ? MAX_FILE : url.pathname.startsWith('/api/blob/') || url.pathname === '/api/push' ? MAX_BODY : url.pathname === '/api/read-document' ? 24 * 1024 * 1024 : 2 * 1024 * 1024;
+  const rawFile = (url.pathname === '/api/files' || url.pathname === '/api/odoo/zip') && req.method === 'POST';
+  const limit = url.pathname === '/api/odoo/zip' ? 400 * 1024 * 1024 : url.pathname === '/api/odoo/files' ? 80 * 1024 * 1024 : rawFile ? MAX_FILE : url.pathname.startsWith('/api/blob/') || url.pathname === '/api/push' ? MAX_BODY : url.pathname === '/api/read-document' ? 24 * 1024 * 1024 : 2 * 1024 * 1024;
   req.on('data', d => { size += d.length; if (size > limit) { res.writeHead(413); res.end(); req.destroy(); } else parts.push(d); });
   req.on('end', () => {
-    if (rawFile) { try { route(req, res, url, Buffer.concat(parts)); } catch (e) { log('error', e); res.writeHead(500, { 'Content-Type': 'application/json' }); res.end('{"error":"Server error"}'); } return; }
+    if (rawFile) return answer(req, res, url, Buffer.concat(parts));
     let body = Buffer.concat(parts).toString('utf8');
     if (url.pathname.startsWith('/api/blob/')) { /* a data URL, as text */ } else { try { body = body ? JSON.parse(body) : {}; } catch (e) { res.writeHead(400, { 'Content-Type': 'application/json' }); return res.end('{"error":"Bad request"}'); } }
     answer(req, res, url, body);
@@ -663,6 +664,7 @@ const saveSeen = () => DB.setting('portal-seen', SEEN);
 const ZAT = require('./zatca')({ DATA, log });
 let CONN = null;
 let BK = null;   // server backups (backup.js)
+let ODOO = null; // Odoo data migration (odoo-server.js)
 
 /* ---------- safe updates ----------
  * An update must never lose records. Three guards:
@@ -703,6 +705,8 @@ async function start() {
   await load();
   startGuard();
   seedUsers(); await DB.flush();
+  ODOO = require('./odoo-server')({ DATA, log, items, SEP, P, applyChange, record, announce, safetyCopy, nextRev: () => ++rev, DB, BK: () => BK, readJson, writeJsonAtomic });
+  ODOO.recover(); await DB.flush();
   CONN = require('./connectors')({ DATA, log, items, P, apply: applyList, seen: SEEN, saveSeen });
   BK = require('./backup')({ DATA, log, snapshot: () => ({ rev, items: [...items.entries()] }), mongoUrl: process.env.MONGODB_URL, mongoDb: () => DB.name, audit: line => DB.audit(line) });
   BK.start();

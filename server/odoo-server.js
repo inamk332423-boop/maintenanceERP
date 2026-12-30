@@ -1,0 +1,157 @@
+'use strict';
+/* ---------- Odoo data migration, server side (engine: migrate-odoo.js) ----------
+ * Admin only. The ZIP or files are read into memory, a dry run writes nothing, and the real import
+ *  - needs a backup from the last hour,
+ *  - saves a safety copy, then an undo log (the previous state of every record it touches) in <data>/odoo/run-*.json,
+ *  - is applied in one pass; any error, or a crash half way (found at the next start), puts every record back. */
+const fs = require('fs'), path = require('path');
+const MIG = require('./migrate-odoo');
+
+module.exports = function (X) {
+  const { DATA, log, items, SEP, P, applyChange, record, announce, safetyCopy, nextRev, DB, BK, readJson, writeJsonAtomic } = X;
+  const ODIR = path.join(DATA, 'odoo');
+  let OSESS = null;          // what the admin uploaded: { files, report, attBuf, attEntries, attNames }
+  let OBUSY = false;
+  const lower1 = s => String(s || '').trim().toLowerCase();
+  const odooLog = line => { try { fs.mkdirSync(ODIR, { recursive: true }); fs.appendFileSync(path.join(ODIR, 'import-log.jsonl'), JSON.stringify(Object.assign({ at: Date.now() }, line)) + '\n'); } catch (e) { log('Odoo import log failed', e.message); } };
+
+  function index() {
+    const byExt = new Map();
+    for (const [p, it] of items) { if (it.t !== 'row' || !it.d || it.d.imp !== 'odoo' || !it.d.ext) continue; const [doc, key, id] = p.split(SEP); byExt.set(doc + '|' + key + '|' + it.d.ext, { id, d: it.d, m: it.m }); }
+    return byExt;
+  }
+  function build() {
+    if (!OSESS || !OSESS.files) throw new Error('Upload the Odoo files first.');
+    return MIG.build(OSESS.files, { byExt: index(), hasId: (doc, key, id) => items.has(P(doc, key, id)), attachmentNames: OSESS.attNames || null });
+  }
+  function rollback(undo, why) {
+    for (const [p, prev] of undo) {
+      const [doc, key, id] = p.split(SEP), cur = items.get(p);
+      const e = { doc, key, c: 'server' }; if (id != null) e.id = id;
+      if (!prev) { if (!cur) continue; e.op = 'del'; }
+      else if (prev.t === 'val') { e.op = 'val'; e.v = prev.d; e.max = false; }
+      else { e.op = 'row'; e.set = prev.d; e.unset = []; if (cur) cur.d = {}; }    // a plain restore, not a merge
+      e.rev = nextRev();
+      applyChange(e); record(e);
+    }
+    announce(); log('Odoo import rolled back (' + why + '): ' + undo.length + ' records restored');
+  }
+  function recover() {
+    try {
+      if (!fs.existsSync(ODIR)) return;
+      for (const f of fs.readdirSync(ODIR).filter(n => /^run-.*\.json$/.test(n))) {
+        const file = path.join(ODIR, f), r = readJson(file, null);
+        if (r && r.status === 'applying') { rollback(r.undo, 'the server stopped during the import'); r.status = 'rolled-back'; r.note = 'The server stopped during the import. Every record was put back.'; delete r.undo; writeJsonAtomic(file, r); odooLog({ run: r.id, event: 'rolled back after a stop', by: r.by }); }
+      }
+    } catch (e) { log('Odoo import recovery failed:', e.message); }
+  }
+  const runs = () => { try { return fs.readdirSync(ODIR).filter(n => /^run-.*\.json$/.test(n)).sort().map(n => readJson(path.join(ODIR, n), null)).filter(Boolean); } catch (e) { return []; } };
+  const trim = r => Object.assign({}, r, { files: r.files.map(f => Object.assign({}, f, { errList: f.errList.slice(0, 200), warnList: f.warnList.slice(0, 200) })), attachments: r.attachments && Object.assign({}, r.attachments, { missingList: (r.attachments.missingList || []).slice(0, 300) }) });
+
+  async function apply(user) {
+    if (OBUSY) throw new Error('An import is already running.');
+    OBUSY = true;
+    try {
+      if (!OSESS) throw new Error('Upload the Odoo files first.');
+      const bk = BK() ? await BK().info() : null;
+      if (!bk || !bk.lastOkAt || Date.now() - bk.lastOkAt > 3600 * 1000) throw Object.assign(new Error('Make a backup first (Backup page, Back up now). The last good backup must be less than one hour old.'), { code: 409 });
+      const built = build();
+      if (!built.report.ok) throw Object.assign(new Error('The files have errors. Fix them and run the dry run again. Nothing was imported.'), { code: 422, report: built.report });
+      safetyCopy('before-odoo-import');
+      const id = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19), file = path.join(ODIR, 'run-' + id + '.json');
+      fs.mkdirSync(ODIR, { recursive: true });
+      const undo = []; for (const o of built.ops) { const p = P(o.doc, o.key, o.id), it = items.get(p); undo.push([p, it ? JSON.parse(JSON.stringify(it)) : null]); }
+      const run = { id, by: user.username, at: Date.now(), status: 'applying', counts: built.report.totals, undo };
+      writeJsonAtomic(file, run); odooLog({ run: id, event: 'import started', by: user.username, counts: built.report.totals });
+      let stored = 0;
+      try {
+        let count = 0;
+        for (const o of built.ops) {
+          const r = nextRev(), e = { rev: r, op: 'row', doc: o.doc, key: o.key, id: o.id, c: 'server', set: Object.assign({}, o.set, { impRev: r }), unset: [] };
+          if (DB.refuse(e)) throw new Error('The database refused a record (' + o.label + ')');
+          applyChange(e); record(e);
+          if (process.env.ODOO_TEST_CRASH_AFTER && ++count === +process.env.ODOO_TEST_CRASH_AFTER) process.exit(7);   // used by the tests only: the server stops half way
+        }
+        if (OSESS.attBuf) for (const o of built.ops) if (o.doc === 'ODOO' && o.key === 'attachments' && o.set.fileKey) {
+          const n = OSESS.attNames.find(nm => new RegExp('^[^/]+/\\d+_' + o.e.split(':')[2] + '_').test(nm)), en = n && OSESS.attEntries.find(x => x.name === n);
+          if (en) { await DB.putPhoto(o.set.fileKey, MIG.zipRead(OSESS.attBuf, en)); stored++; }
+        }
+        await DB.flush();
+      } catch (e) {
+        rollback(undo, e.message); await DB.flush().catch(() => {});
+        run.status = 'rolled-back'; run.note = 'Error: ' + e.message + '. Every record was put back.'; delete run.undo; writeJsonAtomic(file, run); odooLog({ run: id, event: 'import failed and was rolled back', error: e.message });
+        throw Object.assign(new Error('The import failed and was rolled back. Nothing changed. ' + e.message), { code: 500 });
+      }
+      const after = MIG.verify(items, built.expected, SEP, OSESS.attBuf ? stored : null);
+      run.status = 'done'; run.doneAt = Date.now(); run.stored = stored; run.check = { ok: after.ok, checks: after.checks, accountDiffs: after.accountDiffs.slice(0, 200), stockDiffs: after.stockDiffs.slice(0, 200) }; run.report = trim(built.report);
+      writeJsonAtomic(file, run); DB.audit({ at: Date.now(), by: user.username, role: user.role, op: 'import', doc: 'odoo', key: '', id, f: {} });
+      odooLog({ run: id, event: 'import done', by: user.username, check: after.ok ? 'all figures match' : 'DIFFERENCES FOUND', counts: built.report.totals });
+      announce(); log('Odoo import ' + id + ' done by ' + user.username + ': ' + built.ops.length + ' records, check ' + (after.ok ? 'passed' : 'FOUND DIFFERENCES'));
+      return { id, applied: built.ops.length, counts: built.report.totals, check: run.check };
+    } finally { OBUSY = false; }
+  }
+
+  async function route(req, res, url, body, user, json, fail) {
+    const p = url.pathname, m = req.method;
+    if (user.role !== 'admin') return fail(403, 'Admin only');
+    try {
+      if (p === '/api/odoo/zip' && m === 'POST') {
+        const part = url.searchParams.get('part') === 'attachments' ? 'att' : 'main', buf = Buffer.isBuffer(body) ? body : Buffer.alloc(0);
+        let ens; try { ens = MIG.zipEntries(buf); } catch (e) { return fail(400, e.message); }
+        OSESS = OSESS || {};
+        if (part === 'att') { OSESS.attBuf = buf; OSESS.attEntries = ens; OSESS.attNames = ens.map(x => x.name); OSESS.report = null; return json(200, { ok: true, files: ens.length }); }
+        const files = {}; for (const en of ens) if (/\.csv$/i.test(en.name) && en.usize < 200 * 1024 * 1024) files[en.name] = MIG.zipRead(buf, en).toString('utf8');
+        OSESS.files = files; OSESS.report = null; return json(200, { ok: true, files: Object.keys(files).length, names: Object.keys(files).sort() });
+      }
+      if (p === '/api/odoo/files' && m === 'POST') {
+        const f = (body || {}).files; if (!f || typeof f !== 'object') return fail(400, 'No files');
+        OSESS = OSESS || {}; OSESS.files = Object.assign(OSESS.files || {}, f); OSESS.report = null;
+        return json(200, { ok: true, files: Object.keys(OSESS.files).length, names: Object.keys(OSESS.files).sort() });
+      }
+      if (p === '/api/odoo/clear' && m === 'POST') { OSESS = null; return json(200, { ok: true }); }
+      if (p === '/api/odoo/dryrun' && m === 'POST') {
+        const built = build(); OSESS.report = built.report;
+        odooLog({ event: 'dry run', by: user.username, counts: built.report.totals, errors: built.report.errors, warnings: built.report.warnings });
+        return json(200, { report: trim(built.report), backupAt: BK() ? (await BK().info()).lastOkAt || 0 : 0 });
+      }
+      if (p === '/api/odoo/report.csv' && m === 'GET') {
+        const r = OSESS && OSESS.report, rr = r || (() => { const l = runs().filter(x => x.report); return l.length ? l[l.length - 1].report : null; })();
+        if (!rr) return fail(404, 'Run the dry run first.');
+        res.writeHead(200, { 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': 'attachment; filename="odoo-import-problems.csv"', 'Cache-Control': 'no-store' }); return res.end(MIG.errorCsv(rr));
+      }
+      if (p === '/api/odoo/apply' && m === 'POST') {
+        if (String((body || {}).confirm || '') !== 'IMPORT') return fail(400, 'Type IMPORT to confirm.');
+        return json(200, await apply(user));
+      }
+      if (p === '/api/odoo/status' && m === 'GET') {
+        const bk = BK() ? await BK().info() : null;
+        return json(200, { loaded: !!(OSESS && OSESS.files), files: OSESS && OSESS.files ? Object.keys(OSESS.files).sort() : [], attachments: !!(OSESS && OSESS.attBuf), runs: runs().map(r => ({ id: r.id, by: r.by, at: r.at, status: r.status, note: r.note || '', counts: r.counts, check: r.check ? { ok: r.check.ok, checks: r.check.checks } : null })).reverse().slice(0, 10), backupAt: bk ? bk.lastOkAt || 0 : 0, busy: OBUSY });
+      }
+      if (p === '/api/odoo/rollback' && m === 'POST') {
+        if (String((body || {}).confirm || '') !== 'ROLLBACK') return fail(400, 'Type ROLLBACK to confirm.');
+        const last = runs().filter(r => r.status === 'done').pop(); if (!last) return fail(404, 'No finished import to roll back.');
+        const file = path.join(ODIR, 'run-' + last.id + '.json'), full = readJson(file, null); if (!full || !full.undo) return fail(404, 'The undo log of this import is gone.');
+        safetyCopy('before-odoo-rollback'); rollback(full.undo, 'asked by ' + user.username); await DB.flush();
+        full.status = 'rolled-back'; full.note = 'Rolled back by ' + user.username; delete full.undo; writeJsonAtomic(file, full); odooLog({ run: last.id, event: 'rolled back by admin', by: user.username });
+        return json(200, { ok: true });
+      }
+      if (p === '/api/odoo/list' && m === 'GET') {
+        const kind = String(url.searchParams.get('kind') || ''); if (!/^[A-Za-z]+$/.test(kind)) return fail(400, 'Bad kind');
+        const q = lower1(url.searchParams.get('q')), off = Math.max(0, +url.searchParams.get('offset') || 0), out = [];
+        for (const [pp, it] of items) { if (it.t !== 'row' || !pp.startsWith('ODOO' + SEP + kind + SEP)) continue; if (q && !JSON.stringify(it.d).toLowerCase().includes(q)) continue; out.push(Object.assign({ id: pp.split(SEP)[2] }, it.d)); }
+        out.sort((a, b) => String(b.date || b.created || b.number || '').localeCompare(String(a.date || a.created || a.number || '')));
+        return json(200, { total: out.length, rows: out.slice(off, off + 50) });
+      }
+      if (p.startsWith('/api/odoo/file/') && m === 'GET') {
+        const key = 'odoo-att-' + String(p.slice(15)).replace(/\D/g, ''), meta = [...items.entries()].find(([pp, it]) => it.t === 'row' && pp.startsWith('ODOO' + SEP + 'attachments' + SEP) && it.d.fileKey === key);
+        const buf = meta && await DB.getPhoto(key); if (!buf) return fail(404, 'File not found');
+        res.writeHead(200, { 'Content-Type': meta[1].d.mime || 'application/octet-stream', 'Content-Disposition': "attachment; filename*=UTF-8''" + encodeURIComponent(meta[1].d.name || 'file'), 'Cache-Control': 'no-store' }); return res.end(buf);
+      }
+      return fail(404, 'Unknown action');
+    } catch (e) {
+      if (e.report) return json(e.code || 422, { error: e.message, report: trim(e.report) });
+      return fail(e.code && e.code >= 400 && e.code < 600 ? e.code : 400, e.message);
+    }
+  }
+  return { route, recover };
+};

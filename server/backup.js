@@ -126,7 +126,7 @@ module.exports = function ({ DATA, log, snapshot, mongoUrl, mongoDb, audit }) {
   }
   async function info() {
     const tool = await checkTool(), l = status.last, okAt = status.lastOkAt || 0;
-    return { running, since: running ? runningSince : 0, last: l, stale: Date.now() - (okAt || status.firstSeen) > STALE_MS, hour: HOUR, keep: KEEP, copyTo: COPY_TO || '', mongodump: tool.ok ? (tool.version || 'installed') : '', files: list() };
+    return { running, since: running ? runningSince : 0, lastOkAt: okAt, last: l, stale: Date.now() - (okAt || status.firstSeen) > STALE_MS, hour: HOUR, keep: KEEP, copyTo: COPY_TO || '', mongodump: tool.ok ? (tool.version || 'installed') : '', files: list() };
   }
 
   const tickets = new Map();
