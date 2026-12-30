@@ -3900,8 +3900,8 @@ function colBar(){var pg=COLS.pg,dirty=0,has=0;Object.keys(COLS.cur).forEach(fun
    if(act==='save'){ks(COLS.cur).forEach(function(k){if(COLS.cur[k].o||COLS.cur[k].w)COLS.saved[k]=JSON.parse(JSON.stringify(COLS.cur[k]));else delete COLS.saved[k]});try{localStorage.setItem(COLS.uid,JSON.stringify(COLS.saved))}catch(x){}toast(tr('Column layout saved'));colBar()}
    else if(act==='undo'){ks(COLS.cur).forEach(function(k){delete COLS.cur[k]});render()}
    else if(act==='reset'){ks(COLS.cur).forEach(function(k){delete COLS.cur[k]});ks(COLS.saved).forEach(function(k){delete COLS.saved[k]});try{localStorage.setItem(COLS.uid,JSON.stringify(COLS.saved))}catch(x){}toast(tr('Columns reset to default'));render()}})}
- if(!dirty&&!has){b.hidden=true;return}b.hidden=false;
- b.innerHTML=(dirty?'<span>'+tr('You changed the column layout of this page.')+'</span><button type="button" class="btn pri" data-ca="save">'+tr('Save layout')+'</button><button type="button" class="btn" data-ca="undo">'+tr('Undo')+'</button>':'<span>'+tr('This page uses your saved column layout.')+'</span>')+'<button type="button" class="btn" data-ca="reset">'+tr('Reset to default')+'</button>'}
+ if(!dirty){b.hidden=true;b.innerHTML='';return}b.hidden=false;
+ b.innerHTML='<span>'+tr('You changed the column layout of this page.')+'</span><button type="button" class="btn pri" data-ca="save">'+tr('Save layout')+'</button><button type="button" class="btn" data-ca="undo">'+tr('Undo')+'</button><button type="button" class="btn" data-ca="reset">'+tr('Reset to default')+'</button>'}
 /* long lists: the page and the column headings stay in place, only the rows scroll inside the table box */
 function boxFit(){var ph=window.innerWidth<=640;document.querySelectorAll('#app .tw,#app .stkbox').forEach(function(b){var t=b.querySelector(':scope>table.tbl,:scope>table.stk');if(!t)return;
   if(ph||!b.offsetParent||t.tBodies.length===0||t.tBodies[0].rows.length<10){if(b.hasAttribute('data-bf')){b.style.maxHeight='';b.style.overflowY='';b.removeAttribute('data-bf')}return}
@@ -3927,6 +3927,7 @@ function colLater(){if(!COLS.busy){COLS.busy=1;requestAnimationFrame(colScan)}}
   var mv=function(ev){var dx=(rtl?-1:1)*(ev.clientX-x0),nw=Math.max(40,Math.round(w0+dx));t._w[oc]=nw;var cs=t.querySelector('colgroup.usrcg');if(cs&&cs.children[pos])cs.children[pos].style.width=nw+'px';var sum=0;t._w.forEach(function(v){sum+=v});t.style.width=sum+'px'};
   var up=function(){h.classList.remove('on');document.removeEventListener('pointermove',mv);document.removeEventListener('pointerup',up);document.removeEventListener('pointercancel',up);colChanged(t)};
   document.addEventListener('pointermove',mv);document.addEventListener('pointerup',up);document.addEventListener('pointercancel',up)},true);
+ document.addEventListener('dblclick',function(e){var h=e.target.closest&&e.target.closest('.colrz');if(!h)return;var t=h.closest('table'),k=t&&t.getAttribute('data-ck');if(!k)return;COLS.cur[k]={o:null,w:null};render()});
  document.addEventListener('mousedown',function(e){if(e.target.closest&&e.target.closest('.colrz')){e.preventDefault()}},true);
  document.addEventListener('click',function(e){if(e.target.closest&&e.target.closest('.colrz')){e.stopPropagation();e.preventDefault()}},true);
  document.addEventListener('dragstart',function(e){var th=e.target.closest&&e.target.closest('table[data-ck] th[data-oc]');if(!th)return;COLS.drag=th;try{e.dataTransfer.effectAllowed='move';e.dataTransfer.setData('text/plain','column')}catch(x){}});
