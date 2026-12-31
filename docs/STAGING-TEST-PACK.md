@@ -7,6 +7,8 @@ Part 1 is automatic. Part 2 is a short manual walk-through for the things a scri
 
 ```
 node server/tests/e2e-smoke.test.js          # every page, English and Arabic, desktop and phone, plus create/edit/delete/restore
+node server/tests/numbers.test.js            # server-assigned numbers: no repeat, no gap
+node server/tests/numbers-browser.test.js    # two browsers create invoices and payments at the same time
 node server/tests/data-safety.test.js        # no overwrite, keep-both, Recycle bin, audit log
 node server/tests/documents.test.js          # files, checksums, recovery
 node server/tests/odoo-import.test.js        # imported history is read only, filters, search, stock check
@@ -33,7 +35,8 @@ Tick each line. Write what you saw next to any line that is not right.
 - [ ] Create a customer without a job (Customers -> New customer).
 - [ ] Create a quotation, send it, accept it, convert to a sales order.
 - [ ] Create a job / visit, assign a technician, complete it.
-- [ ] Create the invoice. The number is the next one, with no gap and no repeat.
+- [ ] Create the invoice. The number is the next one, with no gap and no repeat. Do it from two browsers at once: the numbers differ.
+- [ ] With the network off, creating an invoice says it needs a connection and creates nothing.
 - [ ] Record a payment. The invoice shows paid; Receivables drops by the same amount.
 - [ ] Create a purchase order, receive it, enter the supplier bill, pay it. Payables drops by the same amount.
 - [ ] Add an expense.

@@ -155,8 +155,8 @@ function applyChange(c, replay) {
 const TECH_BLOCK = new Set(['USERS', 'PJ', 'AC', 'CO', 'INT', 'CPO', 'ZREG', 'QT', 'SO', 'pyRuns', 'emps', 'bankTx']);
 const LIMITED_BLOCK = new Set(['USERS']);
 const READ_BLOCK_TECH = new Set(['PJ', 'AC', 'INT', 'CPO', 'QT', 'SO', 'pyRuns', 'emps', 'bankTx', 'ZREG']);
-const canRead = (u, doc, id) => doc === 'TRASH' || doc === 'ODOO' ? false : u.role !== 'technician' ? true : doc === 'USERS' ? id === u.id : !READ_BLOCK_TECH.has(doc);
-const canWrite = (u, doc) => doc === 'ODOO' ? false : u.role === 'admin' ? true : u.role === 'limited' ? !LIMITED_BLOCK.has(doc) : !TECH_BLOCK.has(doc);
+const canRead = (u, doc, id) => doc === 'TRASH' || doc === 'ODOO' || doc === 'SEQ' ? false : u.role !== 'technician' ? true : doc === 'USERS' ? id === u.id : !READ_BLOCK_TECH.has(doc);
+const canWrite = (u, doc) => doc === 'ODOO' || doc === 'SEQ' ? false : u.role === 'admin' ? true : u.role === 'limited' ? !LIMITED_BLOCK.has(doc) : !TECH_BLOCK.has(doc);
 
 /* ---------- sign-in ---------- */
 const authFile = path.join(DATA, 'auth.json');
@@ -274,6 +274,68 @@ function auditWrite(user, entry, before) {
   DB.audit(line);
 }
 /* the next unused id: 'T-1005' -> 'T-1006'; an id without a number gets a short random tail */
+/* ---------- server-assigned document numbers (invoices, receipts, payments, quotations, sales orders) ----------
+   The browser asks the server for the next number at the moment it creates the document, so two screens can never take the same one.
+   - one counter per kind (and per year where the number carries a year), kept in the hidden SEQ document; it only goes up
+   - the number is always above every number already used in the data (the data is scanned each time), so it can never repeat one
+   - a retry with the same request id returns the same numbers; an unused reservation is handed back only if nobody has taken a later one
+   - SERVER_NUMBERS=0 switches this off and the browsers number as before. Imported Odoo numbers are never read or changed. */
+const NUMBERS_ON = process.env.SERVER_NUMBERS !== '0';
+const SEQ = {
+  INV: { doc: 'invoices', year: true, pad: 4, id: (y, n) => 'INV' + y + '-' + String(n).padStart(4, '0'), re: y => new RegExp('^INV' + y + '-(\\d+)$'), legacy: ['nums', 'invN', 2026] },
+  RC: { doc: 'invoices', year: true, pad: 4, id: (y, n) => 'RC' + y + '-' + String(n).padStart(4, '0') },
+  PAY: { doc: 'invoices', year: false, pad: 4, id: (y, n) => 'PAY-' + String(n).padStart(4, '0'), legacy: ['nums', 'payN', 0] },
+  QT: { doc: 'QT', year: false, pad: 5, id: (y, n) => 'QT' + String(n).padStart(5, '0'), legacy: ['QT', 'n', 0] },
+  SO: { doc: 'SO', year: true, pad: 4, id: (y, n) => 'SO' + y + '-' + String(n).padStart(4, '0'), re: y => new RegExp('^SO' + y + '-(\\d+)$'), legacy: ['SO', 'n', 2026] }
+};
+const seqKey = (kind, y) => kind + (SEQ[kind].year ? ':' + y : '');
+function seqUsed(kind, y, noLegacy) {
+  /* the highest number of this kind already in the data */
+  let max = 0; const take = (re, v) => { const m = re.exec(String(v || '')); if (m) { const k = parseInt(m[1], 10); if (k > max) max = k; } };
+  const sp = SEQ[kind], invPre = 'invoices' + SEP + SEP, qtPre = 'QT' + SEP + 'list' + SEP, soPre = 'SO' + SEP + 'list' + SEP;
+  const reRC = new RegExp('^RC' + y + '-(\\d+)$'), rePAY = /^PAY-(\d+)$/, reQT = /^QT(\d{5})$/;
+  for (const [pp, it] of items) {
+    if (it.t !== 'row') continue;
+    if ((kind === 'INV' || kind === 'RC' || kind === 'PAY') && pp.startsWith(invPre)) {
+      if (kind === 'INV') take(sp.re(y), pp.slice(invPre.length));
+      else for (const q of (it.d && it.d.payments) || []) take(kind === 'RC' ? reRC : rePAY, kind === 'RC' ? q.rc : q.id);
+    } else if (kind === 'QT' && pp.startsWith(qtPre)) take(reQT, pp.slice(qtPre.length));
+    else if (kind === 'SO' && pp.startsWith(soPre)) take(sp.re(y), pp.slice(soPre.length));
+  }
+  if (kind === 'RC') { const rs = items.get(P('AC', 'rcSeq')); if (rs && rs.d && typeof rs.d[y] === 'number' && rs.d[y] > max) max = rs.d[y]; }
+  if (!noLegacy && sp.legacy && (sp.legacy[2] === 0 || +sp.legacy[2] === +y)) { const lv = items.get(P(sp.legacy[0], sp.legacy[1])); if (lv && typeof lv.d === 'number' && lv.d - 1 > max) max = lv.d - 1; }
+  return max;
+}
+function seqSet(doc, key, v, max) { rev++; const c = { rev, op: 'val', doc, key, v, max: !!max }; applyChange(c); record(c); }
+const SEQ_REQ = new Map();   // request id -> numbers already given (so a retry gets the same ones)
+function seqNext(user, kinds, req) {
+  if (req && SEQ_REQ.has(req)) return SEQ_REQ.get(req).res;
+  const y = new Date().getFullYear(), nos = {};
+  for (const kind of kinds) {
+    const sp = SEQ[kind], k = seqKey(kind, y), it = items.get(P('SEQ', k)), have = it && typeof it.d === 'number' ? it.d : 1;
+    const n = Math.max(have, seqUsed(kind, y) + 1, 1);
+    seqSet('SEQ', k, n + 1, false);
+    if (sp.legacy) seqSet(sp.legacy[0], sp.legacy[1], n + 1, true);   // keep the old counters moving so an old browser does not reuse the number
+    nos[kind] = { n, id: sp.id(y, n), year: y };
+    DB.audit({ at: Date.now(), by: user.username, role: user.role, op: 'number', doc: 'SEQ', key: kind, id: nos[kind].id, f: {} });
+  }
+  const res = { nos };
+  if (req) { SEQ_REQ.set(req, { res, user: user.id, y }); if (SEQ_REQ.size > 3000) SEQ_REQ.delete(SEQ_REQ.keys().next().value); }
+  return res;
+}
+function seqRelease(user, req, kinds) {
+  /* hand back reservations the screen did not use, but only if nobody has taken a later number (so there is no gap) */
+  const r = req && SEQ_REQ.get(req); if (!r || r.user !== user.id) return { released: [] };
+  const out = [];
+  for (const kind of kinds) {
+    const no = r.res.nos[kind]; if (!no || no.done) continue;
+    const k = seqKey(kind, r.y), it = items.get(P('SEQ', k));
+    if (it && it.d === no.n + 1 && seqUsed(kind, r.y, true) < no.n) { seqSet('SEQ', k, no.n, false); const sp = SEQ[kind], lg = sp.legacy && items.get(P(sp.legacy[0], sp.legacy[1])); if (lg && lg.d === no.n + 1) seqSet(sp.legacy[0], sp.legacy[1], no.n, false); out.push(kind); no.done = true;
+      DB.audit({ at: Date.now(), by: user.username, role: user.role, op: 'number-released', doc: 'SEQ', key: kind, id: no.id, f: {} }); }
+  }
+  return { released: out };
+}
+
 function freeId(doc, key, id) {
   const m = /^(.*?)(\d+)$/.exec(String(id));
   if (m) { let n = parseInt(m[2], 10), w = m[2].length; for (let i = 0; i < 100000; i++) { n++; const cand = m[1] + String(n).padStart(w, '0'); if (!items.has(P(doc, key, cand))) return cand; } }
@@ -425,6 +487,18 @@ async function route(req, res, url, body) {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(day) || !/^[\w-]{1,20}$/.test(tid)) return fail(400, 'Bad request');
     const pts = await DB.trackDay(day, tid);
     return json(200, { tid, day, points: pts.map(x => [x.at, x.lat, x.lng, x.spd, x.acc]) });
+  }
+
+  if (p === '/api/next' && m === 'POST') {
+    const b = body || {}, kinds = [...new Set(Array.isArray(b.kinds) ? b.kinds.map(String) : [])];
+    if (!NUMBERS_ON) return json(200, { off: true });
+    if (!kinds.length || kinds.length > 6 || kinds.some(k => !SEQ[k])) return fail(400, 'Unknown number type');
+    if (user.role === 'technician' || kinds.some(k => !canWrite(user, SEQ[k].doc))) return fail(403, 'You cannot create this type of document');
+    return json(200, seqNext(user, kinds, String(b.req || '').slice(0, 60)));
+  }
+  if (p === '/api/next/release' && m === 'POST') {
+    const b = body || {}, kinds = Array.isArray(b.kinds) ? b.kinds.map(String).filter(k => SEQ[k]) : [];
+    return json(200, seqRelease(user, String(b.req || '').slice(0, 60), kinds));
   }
 
   if (p.startsWith('/api/backups')) {
