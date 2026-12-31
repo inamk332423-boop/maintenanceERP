@@ -13,6 +13,9 @@ module.exports = function (X) {
   let OSESS = null;          // what the admin uploaded: { files, report, attBuf, attEntries, attNames }
   let OBUSY = false;
   const lower1 = s => String(s || '').trim().toLowerCase();
+  /* a bill or invoice that Odoo marks Paid or In Payment is not owed any more, even if the export still lists the old amount due */
+  const isPaidState = d => /^(in payment|paid)$/i.test(String((d && d.payStatus) || '').trim());
+  const dueOf = d => isPaidState(d) ? 0 : (+(d && d.amountDue) || 0);
   const odooLog = line => { try { fs.mkdirSync(ODIR, { recursive: true }); fs.appendFileSync(path.join(ODIR, 'import-log.jsonl'), JSON.stringify(Object.assign({ at: Date.now() }, line)) + '\n'); } catch (e) { log('Odoo import log failed', e.message); } };
 
   function index() {
@@ -94,7 +97,7 @@ module.exports = function (X) {
   async function route(req, res, url, body, user, json, fail) {
     const p = url.pathname, m = req.method;
     /* office users with the Limited role may READ the imported history (list, numbers, files); everything else here is admin only */
-    const readOnly = m === 'GET' && (p === '/api/odoo/list' || p === '/api/odoo/numbers' || p === '/api/odoo/summary' || p === '/api/odoo/duplicates' || p === '/api/odoo/stockcheck' || p === '/api/odoo/search' || p.startsWith('/api/odoo/file/'));
+    const readOnly = m === 'GET' && (p === '/api/odoo/list' || p === '/api/odoo/numbers' || p === '/api/odoo/summary' || p === '/api/odoo/paycheck' || p === '/api/odoo/duplicates' || p === '/api/odoo/stockcheck' || p === '/api/odoo/search' || p.startsWith('/api/odoo/file/'));
     if (user.role !== 'admin' && !(readOnly && user.role === 'limited')) return fail(403, 'Admin only');
     try {
       if (p === '/api/odoo/zip' && m === 'POST') {
@@ -137,16 +140,28 @@ module.exports = function (X) {
         full.status = 'rolled-back'; full.note = 'Rolled back by ' + user.username; delete full.undo; writeJsonAtomic(file, full); odooLog({ run: last.id, event: 'rolled back by admin', by: user.username });
         return json(200, { ok: true });
       }
+      if (p === '/api/odoo/paycheck' && m === 'GET') {
+        /* read only: bills and invoices whose payment status and amount due do not agree, with the totals before and after the "in payment" rule */
+        const rows = []; let before = 0, after = 0, n = 0; const kind = url.searchParams.get('kind') === 'vendorBills' ? 'vendorBills' : 'custInvoices';
+        for (const [pp, it] of items) { if (it.t !== 'row' || !pp.startsWith('ODOO' + SEP + kind + SEP)) continue; const d = it.d; if (!/posted/i.test(d.status || '')) continue; n++;
+          const sg = /refund|credit/i.test(d.type || '') ? -1 : 1, raw = +d.amountDue || 0, eff = dueOf(d), ps = String(d.payStatus || '').trim();
+          before += sg * raw; after += sg * eff;
+          let why = ''; if (isPaidState(d) && Math.abs(raw) >= 0.005) why = 'Marked "' + ps + '" but Odoo still lists an amount due'; else if (/not paid/i.test(ps) && Math.abs(raw) < 0.005 && Math.abs(+d.total || 0) >= 0.005) why = 'Marked "Not Paid" but nothing is due';
+          else if (Math.abs(raw) > Math.abs(+d.total || 0) + 0.005) why = 'The amount due is more than the invoice total';
+          if (why) rows.push({ number: d.number, partner: d.partner, date: d.date, payStatus: ps, total: +d.total || 0, amountDue: raw, why }); }
+        const r2 = x => Math.round(x * 100) / 100;
+        return json(200, { kind, posted: n, dueBefore: r2(before), dueAfter: r2(after), differs: rows.filter(r => /still lists/.test(r.why)).length, issues: rows.length, rows: rows.slice(0, 500) });
+      }
       if (p === '/api/odoo/list' && m === 'GET') {
         const kind = String(url.searchParams.get('kind') || ''); if (!/^[A-Za-z]+$/.test(kind)) return fail(400, 'Bad kind');
         const q = lower1(url.searchParams.get('q')), off = Math.max(0, +url.searchParams.get('offset') || 0), lim = Math.min(500, Math.max(1, +url.searchParams.get('limit') || 50)), out = [];
         const onlyOpen = url.searchParams.get('open') === '1', fld = /^[A-Za-z]+$/.test(url.searchParams.get('f') || '') ? url.searchParams.get('f') : '', has = lower1(url.searchParams.get('has'));
         for (const [pp, it] of items) { if (it.t !== 'row' || !pp.startsWith('ODOO' + SEP + kind + SEP)) continue; if (q && !JSON.stringify(it.d).toLowerCase().includes(q)) continue;
-          if (onlyOpen && !(/posted/i.test(it.d.status || '') && Math.abs(+it.d.amountDue || 0) >= 0.005)) continue; if (fld && has) { const fv = String(it.d[fld] == null ? '' : it.d[fld]).toLowerCase().replace(/\s+/g, ' ').trim(); if (url.searchParams.get('exact') === '1' ? fv !== has.replace(/\s+/g, ' ').trim() : !fv.includes(has)) continue; }
+          if (onlyOpen && !(/posted/i.test(it.d.status || '') && Math.abs(dueOf(it.d)) >= 0.005)) continue; if (fld && has) { const fv = String(it.d[fld] == null ? '' : it.d[fld]).toLowerCase().replace(/\s+/g, ' ').trim(); if (url.searchParams.get('exact') === '1' ? fv !== has.replace(/\s+/g, ' ').trim() : !fv.includes(has)) continue; }
           out.push(Object.assign({ id: pp.split(SEP)[2] }, it.d)); }
         out.sort((a, b) => String(b.date || b.created || b.done || b.scheduled || b.number || '').localeCompare(String(a.date || a.created || a.done || a.scheduled || a.number || '')));
         const sum = f => Math.round(out.reduce((t, r) => t + (/refund|credit/i.test(r.type || '') ? -1 : 1) * (+r[f] || 0), 0) * 100) / 100;
-        return json(200, { total: out.length, rows: out.slice(off, off + lim), sums: { total: sum('total'), amountDue: sum('amountDue'), tax: sum('tax'), amount: sum('amount') } });
+        return json(200, { total: out.length, rows: out.slice(off, off + lim), sums: { total: sum('total'), amountDue: sum('amountDue'), due: Math.round(out.reduce((t, r) => t + (/posted/i.test(r.status || '') ? (/refund|credit/i.test(r.type || '') ? -1 : 1) * dueOf(r) : 0), 0) * 100) / 100, tax: sum('tax'), amount: sum('amount') } });
       }
       if (p === '/api/odoo/search' && m === 'GET') {
         /* one search over all imported history (read only): every word must appear in the record */
@@ -187,7 +202,7 @@ module.exports = function (X) {
         const norm = x => String(x || '').toLowerCase().replace(/\s+/g, ' ').trim(), g = {};
         for (const [pp, it] of items) { if (it.t !== 'row' || !pp.startsWith('ODOO' + SEP + kind + SEP)) continue; const d = it.d, nm = d[by]; if (!nm) continue; if (kind === 'payments' && /cancel|draft/i.test(d.state || '')) continue; const k = norm(nm), e = g[k] || (g[k] = { name: String(nm), n: 0, total: 0, due: 0, amount: 0 });
           const sg = /refund|credit/i.test(d.type || '') ? -1 : 1; e.n++; e.total += sg * (+d.total || 0); e.amount += (+d.amount || 0);
-          if (/posted/i.test(d.status || '')) e.due += sg * (+d.amountDue || 0); }
+          if (/posted/i.test(d.status || '')) e.due += sg * dueOf(d); }
         for (const k of Object.keys(g)) { g[k].total = Math.round(g[k].total * 100) / 100; g[k].due = Math.round(g[k].due * 100) / 100; g[k].amount = Math.round(g[k].amount * 100) / 100; }
         return json(200, { groups: g });
       }
