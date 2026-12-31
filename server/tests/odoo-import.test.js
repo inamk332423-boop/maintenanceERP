@@ -157,6 +157,16 @@ function zip(files) {
   ok(opn.total === lst.rows.filter(r => /posted/i.test(r.status || '') && Math.abs(+r.amountDue || 0) >= 0.005).length && typeof opn.sums.amountDue === 'number', 'open filter returns posted invoices with an amount due, with their total');
   const nf = await api(s, '/api/odoo/list?kind=custInvoices&f=partner&has=zzzz-none', null, tk);
   ok(nf.total === 0, 'field filter narrows the list');
+  const sm = await api(s, '/api/odoo/summary?kind=custInvoices&by=partner', null, tk);
+  const sg = Object.values(sm.groups || {}); ok(sg.length >= 1 && sg.reduce((t, g) => t + g.n, 0) === lst.total, 'summary counts every imported invoice per customer');
+  const ex = await api(s, '/api/odoo/list?kind=custInvoices&f=partner&has=' + encodeURIComponent(lst.rows[0].partner.toUpperCase()) + '&exact=1', null, tk);
+  ok(ex.total >= 1, 'exact name filter ignores case');
+  const ex2 = await api(s, '/api/odoo/list?kind=custInvoices&f=partner&has=' + encodeURIComponent(lst.rows[0].partner.slice(0, 3)) + '&exact=1', null, tk);
+  ok(ex2.total === 0, 'exact filter does not match part of a name');
+  const srch = await api(s, '/api/odoo/search?q=' + encodeURIComponent('inv/2026/00143'), null, tk);
+  ok(srch.rows.length >= 1 && srch.rows.some(r => r.kind === 'custInvoices' && r.number === 'INV/2026/00143'), 'global search finds an imported invoice by its number');
+  const srch2 = await api(s, '/api/odoo/search?q=P00481', null, tk); ok(srch2.rows.some(r => r.kind === 'purchaseOrders'), 'global search finds an imported purchase order by its number');
+  ok((await api(s, '/api/odoo/search?q=a', null, tk)).rows.length === 0, 'a one-letter search returns nothing');
   const badK = await api(s, '/api/odoo/list?kind=../x', null, tk);
   ok(badK && badK.error, 'a bad kind is refused');
   ok(rows(st, 'parts', '').find(p => p.sku === 'HO-1').main === 7, 'stock on hand is 7');

@@ -94,7 +94,7 @@ module.exports = function (X) {
   async function route(req, res, url, body, user, json, fail) {
     const p = url.pathname, m = req.method;
     /* office users with the Limited role may READ the imported history (list, numbers, files); everything else here is admin only */
-    const readOnly = m === 'GET' && (p === '/api/odoo/list' || p === '/api/odoo/numbers' || p.startsWith('/api/odoo/file/'));
+    const readOnly = m === 'GET' && (p === '/api/odoo/list' || p === '/api/odoo/numbers' || p === '/api/odoo/summary' || p === '/api/odoo/search' || p.startsWith('/api/odoo/file/'));
     if (user.role !== 'admin' && !(readOnly && user.role === 'limited')) return fail(403, 'Admin only');
     try {
       if (p === '/api/odoo/zip' && m === 'POST') {
@@ -142,11 +142,30 @@ module.exports = function (X) {
         const q = lower1(url.searchParams.get('q')), off = Math.max(0, +url.searchParams.get('offset') || 0), lim = Math.min(500, Math.max(1, +url.searchParams.get('limit') || 50)), out = [];
         const onlyOpen = url.searchParams.get('open') === '1', fld = /^[A-Za-z]+$/.test(url.searchParams.get('f') || '') ? url.searchParams.get('f') : '', has = lower1(url.searchParams.get('has'));
         for (const [pp, it] of items) { if (it.t !== 'row' || !pp.startsWith('ODOO' + SEP + kind + SEP)) continue; if (q && !JSON.stringify(it.d).toLowerCase().includes(q)) continue;
-          if (onlyOpen && !(/posted/i.test(it.d.status || '') && Math.abs(+it.d.amountDue || 0) >= 0.005)) continue; if (fld && has && !String(it.d[fld] == null ? '' : it.d[fld]).toLowerCase().includes(has)) continue;
+          if (onlyOpen && !(/posted/i.test(it.d.status || '') && Math.abs(+it.d.amountDue || 0) >= 0.005)) continue; if (fld && has) { const fv = String(it.d[fld] == null ? '' : it.d[fld]).toLowerCase().replace(/\s+/g, ' ').trim(); if (url.searchParams.get('exact') === '1' ? fv !== has.replace(/\s+/g, ' ').trim() : !fv.includes(has)) continue; }
           out.push(Object.assign({ id: pp.split(SEP)[2] }, it.d)); }
         out.sort((a, b) => String(b.date || b.created || b.number || '').localeCompare(String(a.date || a.created || a.number || '')));
         const sum = f => Math.round(out.reduce((t, r) => t + (/refund|credit/i.test(r.type || '') ? -1 : 1) * (+r[f] || 0), 0) * 100) / 100;
         return json(200, { total: out.length, rows: out.slice(off, off + lim), sums: { total: sum('total'), amountDue: sum('amountDue'), tax: sum('tax'), amount: sum('amount') } });
+      }
+      if (p === '/api/odoo/search' && m === 'GET') {
+        /* one search over all imported history (read only): every word must appear in the record */
+        const words = String(url.searchParams.get('q') || '').toLowerCase().split(/\s+/).filter(Boolean); if (!words.length || words.join('').length < 2) return json(200, { rows: [] });
+        const kinds = ['custInvoices', 'vendorBills', 'quotes', 'purchaseOrders', 'payments', 'expenses'], got = {}, out = [];
+        for (const [pp, it] of items) { if (it.t !== 'row' || !pp.startsWith('ODOO' + SEP)) continue; const sp = pp.split(SEP), kind = sp[1]; if (!kinds.includes(kind) || (got[kind] || 0) >= 6) continue;
+          const hay = JSON.stringify([it.d.number, it.d.partner, it.d.customer, it.d.vendor, it.d.ref, it.d.origin, it.d.memo, it.d.description, it.d.employee, it.d.reference]).toLowerCase(); if (!words.every(w => hay.includes(w))) continue;
+          got[kind] = (got[kind] || 0) + 1; out.push({ kind, id: sp[2], number: it.d.number || it.d.description || '', partner: it.d.partner || it.d.customer || it.d.vendor || it.d.employee || '', date: it.d.date || '', total: it.d.total != null ? it.d.total : it.d.amount, status: it.d.status || it.d.state || '' }); }
+        return json(200, { rows: out });
+      }
+      if (p === '/api/odoo/summary' && m === 'GET') {
+        /* per customer / supplier totals of one kind of imported record (read only) */
+        const kind = String(url.searchParams.get('kind') || ''), by = String(url.searchParams.get('by') || ''); if (!/^[A-Za-z]+$/.test(kind) || !/^[A-Za-z]+$/.test(by)) return fail(400, 'Bad request');
+        const norm = x => String(x || '').toLowerCase().replace(/\s+/g, ' ').trim(), g = {};
+        for (const [pp, it] of items) { if (it.t !== 'row' || !pp.startsWith('ODOO' + SEP + kind + SEP)) continue; const d = it.d, nm = d[by]; if (!nm) continue; if (kind === 'payments' && /cancel|draft/i.test(d.state || '')) continue; const k = norm(nm), e = g[k] || (g[k] = { name: String(nm), n: 0, total: 0, due: 0, amount: 0 });
+          const sg = /refund|credit/i.test(d.type || '') ? -1 : 1; e.n++; e.total += sg * (+d.total || 0); e.amount += (+d.amount || 0);
+          if (/posted/i.test(d.status || '')) e.due += sg * (+d.amountDue || 0); }
+        for (const k of Object.keys(g)) { g[k].total = Math.round(g[k].total * 100) / 100; g[k].due = Math.round(g[k].due * 100) / 100; g[k].amount = Math.round(g[k].amount * 100) / 100; }
+        return json(200, { groups: g });
       }
       if (p === '/api/odoo/numbers' && m === 'GET') { // every document number of one kind, so files can be matched to records by the number in their file name
         const kind = String(url.searchParams.get('kind') || ''); if (!/^[A-Za-z]+$/.test(kind)) return fail(400, 'Bad kind');
