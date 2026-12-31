@@ -93,7 +93,9 @@ module.exports = function (X) {
 
   async function route(req, res, url, body, user, json, fail) {
     const p = url.pathname, m = req.method;
-    if (user.role !== 'admin') return fail(403, 'Admin only');
+    /* office users with the Limited role may READ the imported history (list, numbers, files); everything else here is admin only */
+    const readOnly = m === 'GET' && (p === '/api/odoo/list' || p === '/api/odoo/numbers' || p.startsWith('/api/odoo/file/'));
+    if (user.role !== 'admin' && !(readOnly && user.role === 'limited')) return fail(403, 'Admin only');
     try {
       if (p === '/api/odoo/zip' && m === 'POST') {
         const part = url.searchParams.get('part') === 'attachments' ? 'att' : 'main', buf = Buffer.isBuffer(body) ? body : Buffer.alloc(0);
@@ -137,10 +139,14 @@ module.exports = function (X) {
       }
       if (p === '/api/odoo/list' && m === 'GET') {
         const kind = String(url.searchParams.get('kind') || ''); if (!/^[A-Za-z]+$/.test(kind)) return fail(400, 'Bad kind');
-        const q = lower1(url.searchParams.get('q')), off = Math.max(0, +url.searchParams.get('offset') || 0), out = [];
-        for (const [pp, it] of items) { if (it.t !== 'row' || !pp.startsWith('ODOO' + SEP + kind + SEP)) continue; if (q && !JSON.stringify(it.d).toLowerCase().includes(q)) continue; out.push(Object.assign({ id: pp.split(SEP)[2] }, it.d)); }
+        const q = lower1(url.searchParams.get('q')), off = Math.max(0, +url.searchParams.get('offset') || 0), lim = Math.min(500, Math.max(1, +url.searchParams.get('limit') || 50)), out = [];
+        const onlyOpen = url.searchParams.get('open') === '1', fld = /^[A-Za-z]+$/.test(url.searchParams.get('f') || '') ? url.searchParams.get('f') : '', has = lower1(url.searchParams.get('has'));
+        for (const [pp, it] of items) { if (it.t !== 'row' || !pp.startsWith('ODOO' + SEP + kind + SEP)) continue; if (q && !JSON.stringify(it.d).toLowerCase().includes(q)) continue;
+          if (onlyOpen && !(/posted/i.test(it.d.status || '') && Math.abs(+it.d.amountDue || 0) >= 0.005)) continue; if (fld && has && !String(it.d[fld] == null ? '' : it.d[fld]).toLowerCase().includes(has)) continue;
+          out.push(Object.assign({ id: pp.split(SEP)[2] }, it.d)); }
         out.sort((a, b) => String(b.date || b.created || b.number || '').localeCompare(String(a.date || a.created || a.number || '')));
-        return json(200, { total: out.length, rows: out.slice(off, off + 50) });
+        const sum = f => Math.round(out.reduce((t, r) => t + (/refund|credit/i.test(r.type || '') ? -1 : 1) * (+r[f] || 0), 0) * 100) / 100;
+        return json(200, { total: out.length, rows: out.slice(off, off + lim), sums: { total: sum('total'), amountDue: sum('amountDue'), tax: sum('tax'), amount: sum('amount') } });
       }
       if (p === '/api/odoo/numbers' && m === 'GET') { // every document number of one kind, so files can be matched to records by the number in their file name
         const kind = String(url.searchParams.get('kind') || ''); if (!/^[A-Za-z]+$/.test(kind)) return fail(400, 'Bad kind');

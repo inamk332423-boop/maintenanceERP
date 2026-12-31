@@ -153,6 +153,12 @@ function zip(files) {
   ok(lst.total === 1 && lst.rows[0].number === 'INV/2026/00143', 'imported invoices can be listed');
   const nums = await api(s, '/api/odoo/numbers?kind=custInvoices', null, tk);
   ok(nums.numbers.length === 1 && nums.numbers[0] === 'INV/2026/00143', 'document numbers can be listed so files can be matched to records');
+  const opn = await api(s, '/api/odoo/list?kind=custInvoices&open=1', null, tk);
+  ok(opn.total === lst.rows.filter(r => /posted/i.test(r.status || '') && Math.abs(+r.amountDue || 0) >= 0.005).length && typeof opn.sums.amountDue === 'number', 'open filter returns posted invoices with an amount due, with their total');
+  const nf = await api(s, '/api/odoo/list?kind=custInvoices&f=partner&has=zzzz-none', null, tk);
+  ok(nf.total === 0, 'field filter narrows the list');
+  const badK = await api(s, '/api/odoo/list?kind=../x', null, tk);
+  ok(badK && badK.error, 'a bad kind is refused');
   ok(rows(st, 'parts', '').find(p => p.sku === 'HO-1').main === 7, 'stock on hand is 7');
 
   /* 4. run again: nothing new, nothing duplicated */
