@@ -94,7 +94,7 @@ module.exports = function (X) {
   async function route(req, res, url, body, user, json, fail) {
     const p = url.pathname, m = req.method;
     /* office users with the Limited role may READ the imported history (list, numbers, files); everything else here is admin only */
-    const readOnly = m === 'GET' && (p === '/api/odoo/list' || p === '/api/odoo/numbers' || p === '/api/odoo/summary' || p === '/api/odoo/search' || p.startsWith('/api/odoo/file/'));
+    const readOnly = m === 'GET' && (p === '/api/odoo/list' || p === '/api/odoo/numbers' || p === '/api/odoo/summary' || p === '/api/odoo/stockcheck' || p === '/api/odoo/search' || p.startsWith('/api/odoo/file/'));
     if (user.role !== 'admin' && !(readOnly && user.role === 'limited')) return fail(403, 'Admin only');
     try {
       if (p === '/api/odoo/zip' && m === 'POST') {
@@ -144,7 +144,7 @@ module.exports = function (X) {
         for (const [pp, it] of items) { if (it.t !== 'row' || !pp.startsWith('ODOO' + SEP + kind + SEP)) continue; if (q && !JSON.stringify(it.d).toLowerCase().includes(q)) continue;
           if (onlyOpen && !(/posted/i.test(it.d.status || '') && Math.abs(+it.d.amountDue || 0) >= 0.005)) continue; if (fld && has) { const fv = String(it.d[fld] == null ? '' : it.d[fld]).toLowerCase().replace(/\s+/g, ' ').trim(); if (url.searchParams.get('exact') === '1' ? fv !== has.replace(/\s+/g, ' ').trim() : !fv.includes(has)) continue; }
           out.push(Object.assign({ id: pp.split(SEP)[2] }, it.d)); }
-        out.sort((a, b) => String(b.date || b.created || b.number || '').localeCompare(String(a.date || a.created || a.number || '')));
+        out.sort((a, b) => String(b.date || b.created || b.done || b.scheduled || b.number || '').localeCompare(String(a.date || a.created || a.done || a.scheduled || a.number || '')));
         const sum = f => Math.round(out.reduce((t, r) => t + (/refund|credit/i.test(r.type || '') ? -1 : 1) * (+r[f] || 0), 0) * 100) / 100;
         return json(200, { total: out.length, rows: out.slice(off, off + lim), sums: { total: sum('total'), amountDue: sum('amountDue'), tax: sum('tax'), amount: sum('amount') } });
       }
@@ -156,6 +156,21 @@ module.exports = function (X) {
           const hay = JSON.stringify([it.d.number, it.d.partner, it.d.customer, it.d.vendor, it.d.ref, it.d.origin, it.d.memo, it.d.description, it.d.employee, it.d.reference]).toLowerCase(); if (!words.every(w => hay.includes(w))) continue;
           got[kind] = (got[kind] || 0) + 1; out.push({ kind, id: sp[2], number: it.d.number || it.d.description || '', partner: it.d.partner || it.d.customer || it.d.vendor || it.d.employee || '', date: it.d.date || '', total: it.d.total != null ? it.d.total : it.d.amount, status: it.d.status || it.d.state || '' }); }
         return json(200, { rows: out });
+      }
+      if (p === '/api/odoo/stockcheck' && m === 'GET') {
+        /* stock in ServicePro (main warehouse) against the Odoo WH/Stock file. Read only; nothing is changed. */
+        const nk = x => String(x || '').toLowerCase().replace(/\s+/g, ' ').trim(), parts = [], odoo = new Map();
+        for (const [pp, it] of items) { if (it.t !== 'row') continue; if (pp.startsWith('parts' + SEP + SEP)) parts.push(Object.assign({ id: pp.split(SEP)[2] }, it.d));
+          else if (pp.startsWith('ODOO' + SEP + 'stockRows' + SEP) && /^WH\/Stock$/i.test(it.d.location || '')) { const m1 = /^\[([^\]]+)\]\s*(.*)$/.exec(String(it.d.product || '')), key = m1 ? nk(m1[1]) : nk(it.d.product), e = odoo.get(key) || { sku: m1 ? m1[1] : '', name: m1 ? m1[2] : String(it.d.product || ''), qty: 0 }; e.qty += +it.d.qty || 0; odoo.set(key, e); } }
+        const byName = new Map(); for (const [k, e] of odoo) byName.set(nk(e.name), k);
+        const diff = [], seen = new Set(); let appQty = 0, odQty = 0, appVal = 0, odVal = 0, noRule = 0, low = 0, lowOld = 0, neg = [];
+        for (const pt of parts) { const main = +pt.main || 0, cost = +pt.cost || 0; appQty += main; appVal += main * cost; if (!(+pt.reorder > 0)) noRule++; if (+pt.reorder > 0 && main <= pt.reorder) low++; if (main <= (+pt.reorder || 0)) lowOld++;
+          const k = odoo.has(nk(pt.sku)) ? nk(pt.sku) : byName.get(nk(pt.name)); const o = k ? odoo.get(k) : null; if (k) seen.add(k);
+          const oq = o ? o.qty : 0; odQty += oq; odVal += oq * cost; if (main < 0) neg.push({ sku: pt.sku, name: pt.name, qty: main });
+          if (Math.abs(main - oq) > 0.0005) diff.push({ sku: pt.sku, name: pt.name, app: main, odoo: o ? oq : null, cost }); }
+        const onlyOdoo = [...odoo].filter(([k]) => !seen.has(k)).map(([, e]) => ({ sku: e.sku, name: e.name, odoo: e.qty }));
+        const r2 = x => Math.round(x * 100) / 100;
+        return json(200, { parts: parts.length, odooProducts: odoo.size, appQty: r2(appQty), odooQty: r2(odQty), appValue: r2(appVal), odooValueAtAppCost: r2(odVal), differ: diff.length, notInOdoo: diff.filter(d => d.odoo == null).length, onlyInOdoo: onlyOdoo.length, noReorderRule: noRule, toReorder: low, toReorderBefore: lowOld, negative: neg.length, differences: diff.slice(0, 500), onlyOdoo: onlyOdoo.slice(0, 200), negatives: neg.slice(0, 100) });
       }
       if (p === '/api/odoo/summary' && m === 'GET') {
         /* per customer / supplier totals of one kind of imported record (read only) */

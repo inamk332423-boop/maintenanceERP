@@ -167,6 +167,9 @@ function zip(files) {
   ok(srch.rows.length >= 1 && srch.rows.some(r => r.kind === 'custInvoices' && r.number === 'INV/2026/00143'), 'global search finds an imported invoice by its number');
   const srch2 = await api(s, '/api/odoo/search?q=P00481', null, tk); ok(srch2.rows.some(r => r.kind === 'purchaseOrders'), 'global search finds an imported purchase order by its number');
   ok((await api(s, '/api/odoo/search?q=a', null, tk)).rows.length === 0, 'a one-letter search returns nothing');
+  const sc = await api(s, '/api/odoo/stockcheck', null, tk);
+  ok(sc.parts >= 1 && sc.odooProducts >= 1 && sc.differ === 0 && sc.appQty === sc.odooQty, 'the stock check agrees on the imported stock (' + sc.appQty + ' = ' + sc.odooQty + ')');
+  const trl = await api(s, '/api/odoo/list?kind=transfers', null, tk); ok(trl.total >= 1 && Array.isArray(trl.rows[0].moves), 'imported stock transfers are listed with their products');
   const badK = await api(s, '/api/odoo/list?kind=../x', null, tk);
   ok(badK && badK.error, 'a bad kind is refused');
   ok(rows(st, 'parts', '').find(p => p.sku === 'HO-1').main === 7, 'stock on hand is 7');
