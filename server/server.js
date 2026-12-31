@@ -258,7 +258,7 @@ function pushForChange(c) {
 }
 /* ---- who changed what: every accepted change is written to <data>/audit/<month>.jsonl (values of short fields are kept so a change can be traced) ---- */
 const AUDIT = path.join(DATA, 'audit');
-const SKIP_AUDIT = new Set(['notifs', 'att', 'nums']);
+const SKIP_AUDIT = new Set(['notifs', 'nums']);
 function auditWrite(user, entry, before) {
   if (SKIP_AUDIT.has(entry.doc)) return;
   const f = {};
@@ -272,6 +272,13 @@ function auditWrite(user, entry, before) {
   if (entry.op === 'row' && !Object.keys(f).length && before) return;
   const line = { at: Date.now(), by: user.username, role: user.role, op: entry.op === 'row' ? (before ? 'update' : 'create') : entry.op === 'del' ? 'delete' : 'set', doc: entry.doc, key: entry.key, id: entry.id || '', f };
   DB.audit(line);
+}
+/* the next unused id: 'T-1005' -> 'T-1006'; an id without a number gets a short random tail */
+function freeId(doc, key, id) {
+  const m = /^(.*?)(\d+)$/.exec(String(id));
+  if (m) { let n = parseInt(m[2], 10), w = m[2].length; for (let i = 0; i < 100000; i++) { n++; const cand = m[1] + String(n).padStart(w, '0'); if (!items.has(P(doc, key, cand))) return cand; } }
+  let cand; do { cand = String(id) + '-' + crypto.randomBytes(3).toString('hex'); } while (items.has(P(doc, key, cand)));
+  return cand;
 }
 const TECH_NO_DELETE = new Set(['tickets', 'customers', 'assets', 'contracts', 'invoices', 'suppliers', 'techs', 'parts']);
 const SHARED_FIELDS = new Set(['events', 'pauses', 'replies', 'log', 'swaps']);
@@ -287,7 +294,7 @@ function ruleBreak(user, c, ex) {
 /* ---------- recycle bin ----------
  * A record deleted on any screen is kept for TRASH_DAYS days in the hidden document TRASH. It is never sent to screens or phones.
  * Restoring writes it back as a normal new record, so every screen receives it like any other change. */
-const TRASH_DOCS = new Set(['MX', 'customers', 'assets', 'contracts', 'tickets', 'invoices', 'suppliers', 'techs', 'parts', 'machineParts', 'emps', 'FLEET', 'pyRuns', 'expenses', 'exRec', 'prs', 'pos', 'stockReqs', 'svcItems', 'bankTx', 'pm', 'PJ', 'QT', 'SO', 'CPO', 'ERP']);
+const TRASH_DOCS = new Set(['MX', 'customers', 'assets', 'contracts', 'tickets', 'invoices', 'suppliers', 'techs', 'parts', 'machineParts', 'emps', 'FLEET', 'pyRuns', 'expenses', 'exRec', 'prs', 'pos', 'stockReqs', 'svcItems', 'bankTx', 'pm', 'PJ', 'QT', 'SO', 'CPO', 'ERP', 'AC', 'TEAM', 'PC', 'CO', 'VIO', 'INT', 'DSW', 'HELP', 'VCHK', 'DLOG']);
 const TRASH_DAYS = +process.env.TRASH_DAYS || 30, TRASH_MAX = 3000, DAY_MS = 86400000;
 const trashLabel = d => { for (const f of ['name', 'nameAr', 'ar', 'title', 'subject', 'desc', 'description', 'number', 'no', 'num', 'code', 'sku', 'plate', 'id']) { const v = d && d[f]; if (typeof v === 'string' && v.trim()) return v.trim().slice(0, 80); if (typeof v === 'number') return String(v); } return ''; };
 function trashPut(user, entry, ex) {
@@ -526,7 +533,16 @@ async function route(req, res, url, body) {
       if (c.op === 'row' || c.op === 'del') {
         if (c.id == null) continue; entry.id = String(c.id);
         const ex = items.get(P(c.doc, c.key, entry.id));
-        if (c.op === 'row' && c.isNew && ex) { if (same(ex.d, c.set)) continue; conflicts.push([c.doc, c.key, entry.id]); continue; }
+        if (c.op === 'row' && c.isNew && ex) {
+          if (same(ex.d, c.set)) continue;
+          /* a second screen or a stale one made a record with an id that already belongs to a different record: never replace it and never drop the new one. The new record is kept under the next free id and the screen is told to refresh. */
+          const nid = freeId(c.doc, c.key, entry.id), ne = { op: 'row', doc: c.doc, key: c.key, id: nid, c: b.client, set: Object.assign({}, c.set || {}), unset: [] };
+          for (const f of ['id', 'no', 'num', 'number', 'code']) if (ne.set[f] === entry.id) ne.set[f] = nid;
+          if (c.doc === 'USERS') { conflicts.push([c.doc, c.key, entry.id]); continue; }
+          const bad2 = DB.refuse(ne);
+          if (!bad2) { rev++; ne.rev = rev; applyChange(ne); record(ne); n++; auditWrite(user, ne, null); log('Kept both: ' + c.doc + ' ' + entry.id + ' already belongs to another record; the new one was saved as ' + nid); }
+          conflicts.push([c.doc, c.key, entry.id]); continue;
+        }
         if (c.op === 'del' && !ex) continue;
         if (c.op === 'row' && c.doc === 'MX' && c.key === 'docs' && ex && ex.d && ex.d.fid && c.set && c.set.fid && c.set.fid !== ex.d.fid) {
           /* a stale screen or second browser reused an id that already belongs to another file: never overwrite it, keep both */

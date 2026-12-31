@@ -25,7 +25,7 @@ Module._load = function (req, parent, isMain) {
       change(c, p, it) { this.item(p, it, c.rev); },
       item(p, it, rev) { ensure(); if (it) db.items[p] = it; else delete db.items[p]; db.rev = Math.max(db.rev, rev || 0); save(); },
       auth(id, a) { ensure(); db.auth[id] = a; save(); }, setting(id, v) { ensure(); db.settings[id] = v; save(); },
-      audit() {}, track() {}, trimChanges: async () => {}, trackDay: async () => [], auditMonth: async () => [],
+      audit(l) { try { fs.appendFileSync(F.replace('stub-db.json', 'audit.jsonl'), JSON.stringify(l) + '\\n'); } catch (e) { /* test only */ } }, track() {}, trimChanges: async () => {}, trackDay: async () => [], auditMonth: async () => [],
       hasPhoto: async () => false, getPhoto: async () => null, putPhoto: async () => {}, close: async () => {}
     };
   };
