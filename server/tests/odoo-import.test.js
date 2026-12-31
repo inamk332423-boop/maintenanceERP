@@ -170,6 +170,7 @@ function zip(files) {
   const sc = await api(s, '/api/odoo/stockcheck', null, tk);
   ok(sc.parts >= 1 && sc.odooProducts >= 1 && sc.differ === 0 && sc.appQty === sc.odooQty, 'the stock check agrees on the imported stock (' + sc.appQty + ' = ' + sc.odooQty + ')');
   const trl = await api(s, '/api/odoo/list?kind=transfers', null, tk); ok(trl.total >= 1 && Array.isArray(trl.rows[0].moves), 'imported stock transfers are listed with their products');
+  const dp = await api(s, '/api/odoo/duplicates', null, tk); ok(Array.isArray(dp.payments) && Array.isArray(dp.expenses), 'the duplicate check runs and only reports (read only)');
   const badK = await api(s, '/api/odoo/list?kind=../x', null, tk);
   ok(badK && badK.error, 'a bad kind is refused');
   ok(rows(st, 'parts', '').find(p => p.sku === 'HO-1').main === 7, 'stock on hand is 7');

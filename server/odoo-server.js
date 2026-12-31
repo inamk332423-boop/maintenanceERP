@@ -94,7 +94,7 @@ module.exports = function (X) {
   async function route(req, res, url, body, user, json, fail) {
     const p = url.pathname, m = req.method;
     /* office users with the Limited role may READ the imported history (list, numbers, files); everything else here is admin only */
-    const readOnly = m === 'GET' && (p === '/api/odoo/list' || p === '/api/odoo/numbers' || p === '/api/odoo/summary' || p === '/api/odoo/stockcheck' || p === '/api/odoo/search' || p.startsWith('/api/odoo/file/'));
+    const readOnly = m === 'GET' && (p === '/api/odoo/list' || p === '/api/odoo/numbers' || p === '/api/odoo/summary' || p === '/api/odoo/duplicates' || p === '/api/odoo/stockcheck' || p === '/api/odoo/search' || p.startsWith('/api/odoo/file/'));
     if (user.role !== 'admin' && !(readOnly && user.role === 'limited')) return fail(403, 'Admin only');
     try {
       if (p === '/api/odoo/zip' && m === 'POST') {
@@ -171,6 +171,15 @@ module.exports = function (X) {
         const onlyOdoo = [...odoo].filter(([k]) => !seen.has(k)).map(([, e]) => ({ sku: e.sku, name: e.name, odoo: e.qty }));
         const r2 = x => Math.round(x * 100) / 100;
         return json(200, { parts: parts.length, odooProducts: odoo.size, appQty: r2(appQty), odooQty: r2(odQty), appValue: r2(appVal), odooValueAtAppCost: r2(odVal), differ: diff.length, notInOdoo: diff.filter(d => d.odoo == null).length, onlyInOdoo: onlyOdoo.length, noReorderRule: noRule, toReorder: low, toReorderBefore: lowOld, negative: neg.length, differences: diff.slice(0, 500), onlyOdoo: onlyOdoo.slice(0, 200), negatives: neg.slice(0, 100) });
+      }
+      if (p === '/api/odoo/duplicates' && m === 'GET') {
+        /* imported payments and expenses that look like the same thing entered twice (read only; nothing is changed) */
+        const nk = x => String(x || '').toLowerCase().replace(/\s+/g, ' ').trim(), P = {}, E = {};
+        for (const [pp, it] of items) { if (it.t !== 'row') continue; const d = it.d;
+          if (pp.startsWith('ODOO' + SEP + 'payments' + SEP)) { if (/cancel|draft/i.test(d.state || '')) continue; const k = [nk(d.partner), d.date, d.amount, nk(d.type)].join('|'); (P[k] = P[k] || []).push({ id: pp.split(SEP)[2], number: d.number, partner: d.partner, date: d.date, amount: d.amount, journal: d.journal, memo: d.memo }); }
+          else if (pp.startsWith('ODOO' + SEP + 'expenses' + SEP)) { const k = [nk(d.employee), String(d.date || '').slice(0, 10), d.total, nk(d.description)].join('|'); (E[k] = E[k] || []).push({ id: pp.split(SEP)[2], description: d.description, date: d.date, employee: d.employee, total: d.total, status: d.status }); } }
+        const pick = o => Object.values(o).filter(g => g.length > 1).sort((a, b) => b.length - a.length).slice(0, 100);
+        return json(200, { payments: pick(P), expenses: pick(E) });
       }
       if (p === '/api/odoo/summary' && m === 'GET') {
         /* per customer / supplier totals of one kind of imported record (read only) */
