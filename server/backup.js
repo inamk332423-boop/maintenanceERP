@@ -15,9 +15,9 @@ const zlib = require('zlib');
 const crypto = require('crypto');
 const { spawn } = require('child_process');
 
-module.exports = function ({ DATA, log, snapshot, mongoUrl, mongoDb, audit }) {
+module.exports = function ({ DATA, FILES, log, snapshot, mongoUrl, mongoDb, audit }) {
   const ROOT = path.join(DATA, 'backups'), DIR = path.join(ROOT, 'files'), STATUS = path.join(ROOT, 'status.json');
-  const KEEP = Math.max(1, +process.env.BACKUP_KEEP || 14);
+  const KEEP = Math.max(1, +process.env.BACKUP_KEEP || 30);
   const HOUR = process.env.BACKUP_HOUR !== undefined && process.env.BACKUP_HOUR !== '' ? Math.min(23, Math.max(0, +process.env.BACKUP_HOUR || 0)) : 2;
   const COPY_TO = (process.env.BACKUP_COPY_TO || '').trim();
   const CHECK_MS = +process.env.BACKUP_CHECK_MS || 10 * 60 * 1000, FIRST_MS = process.env.BACKUP_FIRST_MS !== undefined ? +process.env.BACKUP_FIRST_MS : 2 * 60 * 1000;
@@ -82,6 +82,27 @@ module.exports = function ({ DATA, log, snapshot, mongoUrl, mongoDb, audit }) {
       return { to: COPY_TO, ok: true };
     } catch (e) { return { to: COPY_TO, ok: false, error: scrub(e.message) }; }
   }
+  /* uploaded Documents files: copy every file that is not in the copy yet (never deletes or overwrites a file in the copy), then verify the size */
+  function copyFiles(dest) {
+    if (!FILES || !dest) return null;
+    const out = { to: dest, copied: 0, already: 0, failed: 0, bytes: 0 };
+    try {
+      fs.mkdirSync(dest, { recursive: true });
+      for (const f of fs.readdirSync(FILES)) {
+        if (!/^[a-f0-9]{24}(\.json)?$/.test(f)) continue;
+        const src = path.join(FILES, f), dst = path.join(dest, f);
+        try {
+          if (fs.existsSync(dst) && fs.statSync(dst).size === fs.statSync(src).size) { out.already++; continue; }
+          if (fs.existsSync(dst)) { out.failed++; continue; } /* same name but a different size: leave the copy alone */
+          fs.copyFileSync(src, dst + '.part');
+          if (fs.statSync(dst + '.part').size !== fs.statSync(src).size) { fs.rmSync(dst + '.part', { force: true }); out.failed++; continue; }
+          fs.renameSync(dst + '.part', dst); out.copied++; out.bytes += fs.statSync(dst).size;
+        } catch (e) { out.failed++; }
+      }
+      out.ok = out.failed === 0;
+    } catch (e) { out.ok = false; out.error = scrub(e.message); }
+    return out;
+  }
   function prune() {
     for (const kind of ['records', 'mongo']) {
       const all = fs.readdirSync(DIR).filter(n => NAME.test(n) && n.startsWith(kind + '-')).sort();
@@ -109,6 +130,8 @@ module.exports = function ({ DATA, log, snapshot, mongoUrl, mongoDb, audit }) {
         }
       }
       res.copy = copyOut(made);
+      res.uploads = copyFiles(path.join(ROOT, 'uploads'));
+      res.uploadsApart = COPY_TO ? copyFiles(path.join(COPY_TO, 'uploads')) : null;
       res.ok = true;
       prune();
     } catch (e) { res.error = scrub(e.message); log('Backup failed:', e.message); }

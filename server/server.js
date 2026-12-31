@@ -287,7 +287,7 @@ function ruleBreak(user, c, ex) {
 /* ---------- recycle bin ----------
  * A record deleted on any screen is kept for TRASH_DAYS days in the hidden document TRASH. It is never sent to screens or phones.
  * Restoring writes it back as a normal new record, so every screen receives it like any other change. */
-const TRASH_DOCS = new Set(['customers', 'assets', 'contracts', 'tickets', 'invoices', 'suppliers', 'techs', 'parts', 'machineParts', 'emps', 'FLEET', 'pyRuns', 'expenses', 'exRec', 'prs', 'pos', 'stockReqs', 'svcItems', 'bankTx', 'pm', 'PJ', 'QT', 'SO', 'CPO', 'ERP']);
+const TRASH_DOCS = new Set(['MX', 'customers', 'assets', 'contracts', 'tickets', 'invoices', 'suppliers', 'techs', 'parts', 'machineParts', 'emps', 'FLEET', 'pyRuns', 'expenses', 'exRec', 'prs', 'pos', 'stockReqs', 'svcItems', 'bankTx', 'pm', 'PJ', 'QT', 'SO', 'CPO', 'ERP']);
 const TRASH_DAYS = +process.env.TRASH_DAYS || 30, TRASH_MAX = 3000, DAY_MS = 86400000;
 const trashLabel = d => { for (const f of ['name', 'nameAr', 'ar', 'title', 'subject', 'desc', 'description', 'number', 'no', 'num', 'code', 'sku', 'plate', 'id']) { const v = d && d[f]; if (typeof v === 'string' && v.trim()) return v.trim().slice(0, 80); if (typeof v === 'number') return String(v); } return ''; };
 function trashPut(user, entry, ex) {
@@ -458,8 +458,10 @@ async function route(req, res, url, body) {
   if (p === '/api/trash/purge' && m === 'POST') {
     if (user.role !== 'admin') return fail(403, 'Admin only');
     const b = body || {}, ids = b.all ? trashList().map(x => x.id) : [String(b.id || '')].filter(id => items.has(P('TRASH', '', id)));
+    let filesRemoved = 0;
+    for (const tid of ids) { const t = items.get(P('TRASH', '', tid)); const fid = t && t.d && t.d.doc === 'MX' && t.d.key === 'docs' && t.d.data && t.d.data.fid; if (fid && /^[a-f0-9]{24}$/.test(fid)) { try { fs.rmSync(path.join(FILES, fid), { force: true }); fs.rmSync(path.join(FILES, fid + '.json'), { force: true }); filesRemoved++; log('Permanent deletion of document file ' + fid + ' (' + ((t.d.data || {}).name || '') + ') by ' + user.username); } catch (e) {} } }
     trashDrop(ids); await saved();
-    return json(200, { ok: true, removed: ids.length });
+    return json(200, { ok: true, removed: ids.length, filesRemoved });
   }
   if (p === '/api/audit' && m === 'GET') {
     if (user.role !== 'admin') return fail(403, 'Admin only');
@@ -526,6 +528,13 @@ async function route(req, res, url, body) {
         const ex = items.get(P(c.doc, c.key, entry.id));
         if (c.op === 'row' && c.isNew && ex) { if (same(ex.d, c.set)) continue; conflicts.push([c.doc, c.key, entry.id]); continue; }
         if (c.op === 'del' && !ex) continue;
+        if (c.op === 'row' && c.doc === 'MX' && c.key === 'docs' && ex && ex.d && ex.d.fid && c.set && c.set.fid && c.set.fid !== ex.d.fid) {
+          /* a stale screen or second browser reused an id that already belongs to another file: never overwrite it, keep both */
+          const nid = 'DC-' + c.set.fid, ne = { op: 'row', doc: 'MX', key: 'docs', id: nid, c: b.client, set: Object.assign({}, c.set), unset: [] };
+          if (!items.has(P('MX', 'docs', nid))) { rev++; ne.rev = rev; applyChange(ne); record(ne); n++; auditWrite(user, ne, null); }
+          log('Kept both: document id ' + entry.id + ' already belongs to another file; the new file was saved as ' + nid);
+          conflicts.push([c.doc, c.key, entry.id]); continue;
+        }
         const why = ruleBreak(user, c, ex); if (why) { log('Refused', user.username, c.op, c.doc, entry.id, why); conflicts.push([c.doc, c.key, entry.id]); continue; }
         if (c.op === 'row') { entry.set = c.set || {}; entry.unset = c.unset || []; if (c.doc === 'USERS') stripPassword(entry.set, entry.id); }
       } else if (c.op === 'val') { entry.v = c.v; entry.max = !!c.max; }
@@ -544,14 +553,46 @@ async function route(req, res, url, body) {
 
   /* document files: raw bytes in, the same bytes out, office users only */
   const fileLog = (what, id, name) => { try { fs.appendFileSync(path.join(AUDIT, new Date().toISOString().slice(0, 7) + '.jsonl'), JSON.stringify({ at: Date.now(), by: user.username, role: user.role, op: what, doc: 'files', key: '', id, f: { name: [null, String(name).slice(0, 80)] } }) + '\n'); } catch (e) {} };
+  /* Documents: check, recover and verify. These only ever ADD records or READ files. */
+  const fileIds = () => { try { return fs.readdirSync(FILES).filter(f => /^[a-f0-9]{24}$/.test(f)); } catch (e) { return []; } };
+  const docRows = () => { const out = []; for (const [pp, it] of items) if (it.t === 'row' && pp.startsWith(P('MX', 'docs', ''))) out.push(Object.assign({ id: pp.split(SEP)[2] }, it.d)); return out; };
+  const trashedFids = () => { const s = new Set(); for (const [pp, it] of items) if (it.t === 'row' && pp.startsWith('TRASH' + SEP) && it.d && it.d.doc === 'MX' && it.d.data && it.d.data.fid) s.add(it.d.data.fid); return s; };
+  const metaOfFile = id => { try { return JSON.parse(fs.readFileSync(path.join(FILES, id + '.json'), 'utf8')); } catch (e) { return {}; } };
+  if (p === '/api/files/audit' && m === 'GET') {
+    if (user.role !== 'admin') return fail(403, 'Admin only');
+    const disk = fileIds(), rows = docRows(), pointed = new Set(rows.map(r => r.fid).filter(Boolean)), tr = trashedFids();
+    const orphans = disk.filter(f => !pointed.has(f) && !tr.has(f));
+    return json(200, { onDisk: disk.length, records: rows.length, withFile: pointed.size, missing: rows.filter(r => r.fid && !disk.includes(r.fid)).length, orphans: orphans.length, inRecycleBin: tr.size });
+  }
+  if (p === '/api/files/recover' && m === 'POST') {
+    if (user.role !== 'admin') return fail(403, 'Admin only');
+    const disk = fileIds(), rows = docRows(), pointed = new Set(rows.map(r => r.fid).filter(Boolean)), tr = trashedFids();
+    let added = 0;
+    for (const f of disk) {
+      if (pointed.has(f) || tr.has(f)) continue;
+      const nid = 'DC-' + f; if (items.has(P('MX', 'docs', nid))) continue;
+      const mt = metaOfFile(f), e = { op: 'row', doc: 'MX', key: 'docs', id: nid, c: 'server', unset: [], set: { id: nid, name: mt.name || f, type: mt.type || '', size: mt.size || 0, cat: 'Other', link: '', folder: 'Recovered files', proj: '', by: mt.by || '', at: new Date(mt.at || Date.now()).toISOString().slice(0, 10), fid: f, sha: mt.sha256 || '' } };
+      rev++; e.rev = rev; applyChange(e); record(e); auditWrite(user, e, null); added++;
+    }
+    if (added) { await saved(); announce(); }
+    log('Documents recovery by ' + user.username + ': ' + added + ' files added as records in "Recovered files"');
+    return json(200, { ok: true, added });
+  }
+  if (p === '/api/files/verify' && m === 'GET') {
+    if (user.role !== 'admin') return fail(403, 'Admin only');
+    let checked = 0, bad = [], none = 0;
+    for (const f of fileIds()) { const mt = metaOfFile(f); if (!mt.sha256) { none++; continue; } checked++; const h = crypto.createHash('sha256').update(fs.readFileSync(path.join(FILES, f))).digest('hex'); if (h !== mt.sha256) bad.push(f); }
+    return json(200, { checked, noChecksum: none, mismatched: bad.length, mismatchedIds: bad.slice(0, 50) });
+  }
   if (p === '/api/files' && m === 'POST') {
     if (user.role === 'technician') return fail(403, 'Not allowed');
     if (!Buffer.isBuffer(body) || !body.length) return fail(400, 'Send the file');
     const id = crypto.randomBytes(12).toString('hex');
-    const meta = { name: String(url.searchParams.get('name') || 'file').slice(0, 200), type: String(url.searchParams.get('type') || 'application/octet-stream').slice(0, 100), size: body.length, by: user.username, at: Date.now() };
+    const sha256 = crypto.createHash('sha256').update(body).digest('hex');
+    const meta = { name: String(url.searchParams.get('name') || 'file').slice(0, 200), type: String(url.searchParams.get('type') || 'application/octet-stream').slice(0, 100), size: body.length, sha256, by: user.username, at: Date.now() };
     fs.writeFileSync(path.join(FILES, id), body); fs.writeFileSync(path.join(FILES, id + '.json'), JSON.stringify(meta));
     fileLog('upload', id, meta.name);
-    return json(200, { id, size: body.length });
+    return json(200, { id, size: body.length, sha256 });
   }
   if (p.startsWith('/api/files/')) {
     if (user.role === 'technician') return fail(403, 'Not allowed');
@@ -560,7 +601,7 @@ async function route(req, res, url, body) {
     const f = path.join(FILES, id), mf = f + '.json';
     if (!fs.existsSync(f)) return fail(404, 'Not found');
     let meta = {}; try { meta = JSON.parse(fs.readFileSync(mf, 'utf8')); } catch (e) {}
-    if (m === 'POST' && seg[1] === 'delete') { fs.rmSync(f, { force: true }); fs.rmSync(mf, { force: true }); fileLog('delete', id, meta.name || ''); return json(200, { ok: true }); }
+    if (m === 'POST' && seg[1] === 'delete') { fileLog('delete-ignored (the file is kept; the document is in the recycle bin)', id, meta.name || ''); return json(200, { ok: true, kept: true }); }
     if (m === 'GET') {
       const safe = String(meta.name || 'file').replace(/[^A-Za-z0-9._ -]/g, '_');
       const inline = /^(image\/(png|jpeg|gif|webp)|application\/pdf)$/.test(meta.type || '');
@@ -708,7 +749,7 @@ async function start() {
   ODOO = require('./odoo-server')({ DATA, log, items, SEP, P, applyChange, record, announce, safetyCopy, nextRev: () => ++rev, DB, BK: () => BK, readJson, writeJsonAtomic });
   ODOO.recover(); await DB.flush();
   CONN = require('./connectors')({ DATA, log, items, P, apply: applyList, seen: SEEN, saveSeen });
-  BK = require('./backup')({ DATA, log, snapshot: () => ({ rev, items: [...items.entries()] }), mongoUrl: process.env.MONGODB_URL, mongoDb: () => DB.name, audit: line => DB.audit(line) });
+  BK = require('./backup')({ DATA, FILES, log, snapshot: () => ({ rev, items: [...items.entries()] }), mongoUrl: process.env.MONGODB_URL, mongoDb: () => DB.name, audit: line => DB.audit(line) });
   BK.start();
   dailyBackup(); setInterval(dailyBackup, 6 * 3600 * 1000).unref();
   trashClean(); setInterval(trashClean, 6 * 3600 * 1000).unref();
