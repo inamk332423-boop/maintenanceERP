@@ -584,6 +584,26 @@ async function route(req, res, url, body) {
     for (const f of fileIds()) { const mt = metaOfFile(f); if (!mt.sha256) { none++; continue; } checked++; const h = crypto.createHash('sha256').update(fs.readFileSync(path.join(FILES, f))).digest('hex'); if (h !== mt.sha256) bad.push(f); }
     return json(200, { checked, noChecksum: none, mismatched: bad.length, mismatchedIds: bad.slice(0, 50) });
   }
+  /* add the missing checksums: only ADDS a sha256 field to a file's own meta; the file and any existing checksum are never touched */
+  if (p === '/api/files/checksums' && m === 'POST') {
+    if (user.role !== 'admin') return fail(403, 'Admin only');
+    let added = 0; const sums = {};
+    for (const f of fileIds()) { const mt = metaOfFile(f); if (mt.sha256) { sums[f] = mt.sha256; continue; } let buf; try { buf = fs.readFileSync(path.join(FILES, f)); } catch (e) { continue; }
+      const h = crypto.createHash('sha256').update(buf).digest('hex'); sums[f] = h;
+      try { const meta = Object.assign({}, mt, { sha256: h, shaAt: Date.now(), size: mt.size || buf.length }); fs.writeFileSync(path.join(FILES, f + '.json'), JSON.stringify(meta)); added++; } catch (e) { /* keep going */ } }
+    fileLog('checksums', '-', added + ' added');
+    return json(200, { added, total: Object.keys(sums).length, sums });
+  }
+  /* check the Odoo document list against the files that were uploaded (read only) */
+  if (p === '/api/files/odoo-check' && m === 'GET') {
+    if (user.role !== 'admin') return fail(403, 'Admin only');
+    const norm = x => String(x || '').normalize('NFKC').toLowerCase().replace(/\s+/g, ' ').trim(), up = docRows(), byName = new Map();
+    for (const d of up) { const k = norm(d.name); if (!byName.has(k)) byName.set(k, []); byName.get(k).push(d); }
+    const od = []; for (const [pp, it] of items) if (it.t === 'row' && pp.startsWith('ODOO' + SEP + 'documents' + SEP)) od.push(it.d);
+    let named = 0, sized = 0; const missing = [];
+    for (const r of od) { const hit = byName.get(norm(r.name)); if (hit) { named++; if (r.size && hit.some(d => Math.abs((d.size || 0) - r.size) <= 1)) sized++; } else missing.push({ name: r.name, folder: r.folder || '', size: r.size || 0, owner: r.owner || '' }); }
+    return json(200, { odooDocuments: od.length, uploadedRecords: up.length, matchedByName: named, matchedByNameAndSize: sized, notUploaded: missing.length, missing: missing.slice(0, 1000) });
+  }
   if (p === '/api/files' && m === 'POST') {
     if (user.role === 'technician') return fail(403, 'Not allowed');
     if (!Buffer.isBuffer(body) || !body.length) return fail(400, 'Send the file');

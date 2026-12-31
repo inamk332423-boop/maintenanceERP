@@ -89,5 +89,15 @@ const N = +process.env.DOC_TEST_FILES || 500;
   const sizesOk = fs.readdirSync(path.join(DATA, 'files')).filter(f => /^[a-f0-9]{24}$/.test(f)).every(f => fs.statSync(path.join(COPY, 'uploads', f)).size === fs.statSync(path.join(DATA, 'files', f)).size);
   ok(sizesOk, 'the copied files have the same sizes');
 
+  /* 6. checksums can be added to old files that have none; existing checksums and file bytes are never touched */
+  const fdir = path.join(DATA, 'files'), ids = fs.readdirSync(fdir).filter(f => /^[a-f0-9]{24}$/.test(f)), one = ids[0], two = ids[1];
+  const m1 = JSON.parse(fs.readFileSync(path.join(fdir, one + '.json'), 'utf8')), real = sha(fs.readFileSync(path.join(fdir, one))); delete m1.sha256; fs.writeFileSync(path.join(fdir, one + '.json'), JSON.stringify(m1));
+  const m2before = fs.readFileSync(path.join(fdir, two + '.json'), 'utf8'), bytesBefore = fs.readFileSync(path.join(fdir, one));
+  const cs = await post('/api/files/checksums', {});
+  ok(cs.added === 1 && cs.sums[one] === real, 'a file without a checksum gets the right one (' + cs.added + ' added)');
+  ok(fs.readFileSync(path.join(fdir, two + '.json'), 'utf8') === m2before && Buffer.compare(bytesBefore, fs.readFileSync(path.join(fdir, one))) === 0, 'existing checksums and file bytes were not touched');
+  const cs2 = await post('/api/files/checksums', {}); ok(cs2.added === 0, 'running it again adds nothing');
+  const oc = await get('/api/files/odoo-check'); ok(typeof oc.odooDocuments === 'number' && oc.uploadedRecords > 2 * N, 'the Odoo document check runs (read only)');
+
   await stop(s); H.finish();
 })().catch(e => { console.error(e); process.exit(1); });
