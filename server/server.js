@@ -431,6 +431,7 @@ async function route(req, res, url, body) {
     if (user.role !== 'admin') return fail(403, 'Admin only');
     if (!BK) return fail(503, 'Backups are starting. Try again in a moment.');
     if (p === '/api/backups' && m === 'GET') return json(200, await BK.info());
+    if (p === '/api/backups/check' && m === 'GET') return json(200, BK.check());
     if (p === '/api/backups/run' && m === 'POST') {
       if (BK.isRunning()) return fail(409, 'A backup is already running');
       BK.run('manual', user.username).catch(e => log('Manual backup failed:', e.message));

@@ -167,5 +167,45 @@ module.exports = function ({ DATA, FILES, log, snapshot, mongoUrl, mongoDb, audi
     const tick = () => { if (due()) run('nightly').catch(e => log('Nightly backup did not start:', e.message)); };
     setTimeout(tick, FIRST_MS).unref(); setInterval(tick, CHECK_MS).unref();
   }
-  return { start, run, info, ticket, take, list, isRunning: () => running };
+
+  /* Is the offsite copy real? Read-only except one small probe file that is created in the copy folder and removed again.
+     Compares sizes of the backup files and of the uploaded Documents files with the copy; never changes or deletes anything else. */
+  function check() {
+    const out = { at: Date.now(), configured: !!COPY_TO, copyTo: COPY_TO, problems: [], notes: [], keep: KEEP, minDays: 30 };
+    const bad = m => out.problems.push(m), note = m => out.notes.push(m);
+    const files = fs.readdirSync(DIR).filter(n => NAME.test(n)).map(n => { const st = fs.statSync(path.join(DIR, n)); return { name: n, size: st.size, at: st.mtimeMs }; }).sort((a, b) => a.at - b.at);
+    out.local = { files: files.length, newest: files.length ? files[files.length - 1].at : 0, oldest: files.length ? files[0].at : 0, bytes: files.reduce((t, f) => t + f.size, 0) };
+    const days = a => Math.round((Date.now() - a) / 864e5 * 10) / 10;
+    out.local.spanDays = files.length ? days(out.local.oldest) : 0;
+    if (!files.length) bad('No backup file exists on the server yet.');
+    else if (Date.now() - out.local.newest > STALE_MS) bad('The newest backup is older than 36 hours (' + new Date(out.local.newest).toISOString().slice(0, 16).replace('T', ' ') + ').');
+    if (KEEP < out.minDays) bad('Only the newest ' + KEEP + ' backups are kept. To keep at least 30 days, set BACKUP_KEEP=30 or more.');
+    else if (out.local.spanDays < out.minDays) note('The oldest backup is ' + out.local.spanDays + ' days old. The server keeps up to ' + KEEP + ' days, so 30 days of history builds up over time.');
+    if (!(status.last && status.last.dump && status.last.dump.name)) bad('The last backup has no database copy (photos and all collections). Install MongoDB Database Tools on the server.');
+    const bytes = fs.existsSync(FILES) ? (() => { let n = 0; try { for (const f of fs.readdirSync(FILES)) if (/^[a-f0-9]{24}$/.test(f)) n++; } catch (e) {} return n; })() : 0;
+    out.uploads = { local: bytes };
+    if (!COPY_TO) { bad('BACKUP_COPY_TO is not set, so every backup lives on the same server as the data. Set it to a network drive or a synced cloud folder.'); return out; }
+    try {
+      if (!fs.existsSync(COPY_TO)) { bad('The copy folder does not exist or is not mounted: ' + COPY_TO); return out; }
+      const probe = path.join(COPY_TO, '.write-test-' + crypto.randomBytes(4).toString('hex'));
+      try { fs.writeFileSync(probe, 'ok'); fs.rmSync(probe, { force: true }); out.writable = true; } catch (e) { out.writable = false; bad('The copy folder cannot be written to: ' + scrub(e.message)); return out; }
+      try { const a = fs.statSync(COPY_TO), b = fs.statSync(DIR); if (a.dev === b.dev) bad('The copy folder is on the same disk as the data. If that disk fails, both are lost. Use another disk, a network drive or a cloud folder.'); } catch (e) {}
+      let have = 0, miss = [], diff = [];
+      for (const f of files) { const d = path.join(COPY_TO, f.name); if (!fs.existsSync(d)) miss.push(f.name); else if (fs.statSync(d).size !== f.size) diff.push(f.name); else have++; }
+      out.copy = { have, missing: miss.length, differ: diff.length, missingNames: miss.slice(0, 20), differNames: diff.slice(0, 20) };
+      if (miss.length) bad(miss.length + ' backup file(s) are not in the copy folder yet. The next backup copies them, or press Back up now.');
+      if (diff.length) bad(diff.length + ' backup file(s) in the copy folder have a different size from the server. The copy may be incomplete: ' + diff.slice(0, 3).join(', '));
+      const ud = path.join(COPY_TO, 'uploads'); let uh = 0, um = 0, ud2 = 0;
+      if (fs.existsSync(FILES)) for (const f of fs.readdirSync(FILES)) { if (!/^[a-f0-9]{24}(\.json)?$/.test(f)) continue; const d = path.join(ud, f); if (!fs.existsSync(d)) um++; else if (fs.statSync(d).size !== fs.statSync(path.join(FILES, f)).size) ud2++; else uh++; }
+      out.uploads.copied = uh; out.uploads.missing = um; out.uploads.differ = ud2;
+      if (um) bad(um + ' uploaded file(s) are not in the copy folder yet.');
+      if (ud2) bad(ud2 + ' uploaded file(s) differ in size from the copy.');
+      const cf = fs.readdirSync(COPY_TO).filter(n => NAME.test(n)).map(n => fs.statSync(path.join(COPY_TO, n)).mtimeMs).sort((a, b) => a - b);
+      out.copy.files = cf.length; out.copy.spanDays = cf.length ? days(cf[0]) : 0;
+      if (cf.length && out.copy.spanDays < out.minDays) note('The copy folder holds ' + out.copy.spanDays + ' days of backups so far. The copy is never pruned by the server: it needs to be cleaned by you, and should keep at least 30 days.');
+    } catch (e) { bad('The copy folder could not be checked: ' + scrub(e.message)); }
+    out.ok = out.problems.length === 0;
+    return out;
+  }
+  return { start, run, info, check, ticket, take, list, isRunning: () => running };
 };

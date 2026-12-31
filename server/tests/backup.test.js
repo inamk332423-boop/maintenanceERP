@@ -38,6 +38,20 @@ const filesDir = path.join(DATA, 'backups', 'files');
   let info = {}; for (let i = 0; i < 40; i++) { info = await api(s, '/api/backups', null, tk); if (info.last) break; await sleep(250); }
   ok(info.last && info.last.ok && info.last.kind === 'nightly', 'the nightly backup ran by itself');
   ok(info.last.records && info.last.records.size > 0, 'a records file was made');
+  /* offsite check: read only, tells the truth */
+  const ck = await api(s, '/api/backups/check', null, tk);
+  ok(ck.configured && ck.writable === true && ck.copy && ck.copy.missing === 0 && ck.copy.differ === 0 && ck.copy.have >= 1, 'the offsite check sees every backup file in the copy folder (' + (ck.copy && ck.copy.have) + ')');
+  ok(ck.problems.some(x => /same disk/.test(x)) && ck.problems.some(x => /Only the newest 3/.test(x)), 'it warns when the copy is on the same disk and when fewer than 30 backups are kept');
+  const cf = fs.readdirSync(COPY).find(n => /^records-/.test(n)), cfp = path.join(COPY, cf), keepData = fs.readFileSync(cfp);
+  fs.writeFileSync(cfp, keepData.slice(0, 10));
+  const ck2 = await api(s, '/api/backups/check', null, tk);
+  ok(ck2.copy.differ === 1 && ck2.problems.some(x => /different size/.test(x)), 'a damaged copy is reported');
+  ok(fs.readFileSync(cfp).length === 10, 'the check did not change the copy (read only)');
+  fs.writeFileSync(cfp, keepData);
+  ok(!fs.readdirSync(COPY).some(n => /^\.write-test-/.test(n)), 'the check leaves no test file behind');
+  const ckT = await api(s, '/api/backups/check', null, null);
+  ok(ckT.error, 'a request that is not signed in is refused');
+
   ok(info.last.dump && info.last.dump.name && info.last.dump.size > 0, 'a database copy was made (fake mongodump)');
   ok(info.mongodump && /100\.9\.4/.test(info.mongodump), 'the server knows mongodump is installed');
   ok(info.last.copy && info.last.copy.ok && fs.existsSync(path.join(COPY, info.last.dump.name)) && fs.existsSync(path.join(COPY, info.last.records.name)), 'both files were copied to the other folder');
