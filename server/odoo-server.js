@@ -12,7 +12,12 @@ module.exports = function (X) {
   const ODIR = path.join(DATA, 'odoo');
   let OSESS = null;          // what the admin uploaded: { files, report, attBuf, attEntries, attNames }
   let OBUSY = false;
-  let BSCAN = null;
+  let BSCAN = null, UZ = null;
+  /* zip files the page may unzip: *.zip directly inside the folders that hold (or sit beside) the backup folders, never a path typed by the user */
+  const zipDirs = () => [...new Set([DATA, ...backupDirs().map(d => path.dirname(d)), ...backupDirs()])];
+  const zipList = () => { const out = []; for (const d of zipDirs()) { let l = []; try { l = fs.readdirSync(d); } catch (e) {} for (const f of l) if (/\.zip$/i.test(f)) { try { const fp = path.join(d, f), st = fs.statSync(fp); if (st.isFile()) out.push({ path: fp, name: f, size: st.size }); } catch (e) {} } } return out; };
+  /* dump.sql may sit in the folder itself or one folder down (a zip made with a top folder) */
+  const findDump = base => { try { if (fs.existsSync(path.join(base, 'dump.sql'))) return base; for (const f of fs.readdirSync(base, { withFileTypes: true })) if (f.isDirectory() && fs.existsSync(path.join(base, f.name, 'dump.sql'))) return path.join(base, f.name); } catch (e) {} return ''; };
   const backupDirs = () => [...new Set([process.env.ODOO_BACKUP_DIR, path.join(DATA, 'odoo-backup'), '/root/odoo-backup'].filter(Boolean).map(d => path.resolve(d)))];
   const lower1 = s => String(s || '').trim().toLowerCase();
   /* a bill or invoice that Odoo marks Paid or In Payment is not owed any more, even if the export still lists the old amount due */
@@ -116,14 +121,29 @@ module.exports = function (X) {
         return json(200, { ok: true, files: Object.keys(OSESS.files).length, names: Object.keys(OSESS.files).sort() });
       }
       /* counts what is inside an unzipped Odoo backup (read only). Only folders meant for it may be read. */
-      if (p === '/api/odoo/backup-scan' && m === 'GET') return json(200, { job: BSCAN ? { state: BSCAN.state, at: BSCAN.at, dir: BSCAN.dir, err: BSCAN.err || '', rep: BSCAN.rep || null } : null, dirs: backupDirs() });
+      if (p === '/api/odoo/backup-scan' && m === 'GET') return json(200, { job: BSCAN ? { state: BSCAN.state, at: BSCAN.at, dir: BSCAN.dir, err: BSCAN.err || '', rep: BSCAN.rep || null } : null, dirs: backupDirs(), unzipped: backupDirs().map(findDump).find(Boolean) || '', zips: zipList(), unzip: UZ ? { state: UZ.state, zip: UZ.zip, to: UZ.to, at: UZ.at, err: UZ.err || '', files: UZ.files || 0 } : null });
+      if (p === '/api/odoo/backup-unzip' && m === 'POST') {
+        if (UZ && UZ.state === 'running') return json(200, { ok: true, running: true });
+        const zip = zipList().find(z => z.path === String((body || {}).zip || ''));
+        if (!zip) return fail(400, 'Choose one of the zip files listed on the page');
+        const to = zip.path.startsWith('/root/') ? '/root/odoo-backup' : (process.env.ODOO_BACKUP_DIR ? path.resolve(process.env.ODOO_BACKUP_DIR) : path.join(DATA, 'odoo-backup'));
+        if (findDump(to)) return fail(400, 'The backup is already unzipped in ' + to + '. Nothing is overwritten.');
+        fs.mkdirSync(to, { recursive: true });
+        let free = 0; try { const sf = fs.statfsSync(to); free = sf.bavail * sf.bsize; } catch (e) {}
+        if (free && free < zip.size * 1.6) return fail(400, 'Not enough free disk space (' + Math.round(free / 1048576) + ' MB free, about ' + Math.round(zip.size * 1.6 / 1048576) + ' MB needed)');
+        UZ = { state: 'running', zip: zip.path, to, at: Date.now() };
+        const cp = require('child_process'), tryRun = (cmd, args, next) => { const c = cp.spawn(cmd, args, { stdio: ['ignore', 'ignore', 'pipe'] }); let er = ''; c.stderr.on('data', d => { if (er.length < 400) er += d; }); c.on('error', e => next ? next() : (UZ.state = 'failed', UZ.err = e.message)); c.on('close', code => { if (code === 0 || (cmd === 'unzip' && code === 1)) { UZ.state = 'done'; UZ.done = Date.now(); const dd = findDump(to); odooLog({ ev: 'backup-unzip', zip: zip.path, to, ok: !!dd }); if (!dd) { UZ.state = 'failed'; UZ.err = 'The zip was unzipped but has no dump.sql. Is it a full Odoo backup (with the database)?'; } } else if (next) next(); else { UZ.state = 'failed'; UZ.err = ('unzip failed (' + code + '): ' + er).slice(0, 300); } }); };
+        /* never overwrite (-n); the tools themselves drop any ../ in names */
+        tryRun('unzip', ['-n', '-q', zip.path, '-d', to], () => tryRun('python3', ['-c', 'import sys,zipfile;zipfile.ZipFile(sys.argv[1]).extractall(sys.argv[2])', zip.path, to], null));
+        return json(200, { ok: true, running: true });
+      }
       if (p === '/api/odoo/backup-scan' && m === 'POST') {
         if (BSCAN && BSCAN.state === 'running') return json(200, { ok: true, running: true });
-        const want = String((body || {}).dir || '').trim(), dir = want ? path.resolve(want) : backupDirs().find(d => fs.existsSync(path.join(d, 'dump.sql')));
+        const want = String((body || {}).dir || '').trim(), dir = want ? path.resolve(want) : backupDirs().map(findDump).find(Boolean);
         if (!dir || !backupDirs().some(b => dir === b || dir.startsWith(b + path.sep))) return fail(400, 'Put the unzipped backup in ' + backupDirs().join(' or ') + ' and try again');
-        if (!fs.existsSync(path.join(dir, 'dump.sql'))) return fail(400, 'dump.sql was not found in ' + dir + '. Unzip the Odoo backup there first.');
-        BSCAN = { state: 'running', at: Date.now(), dir };
-        require('./tools/odoo-dump-report').run(dir).then(r => { BSCAN.state = 'done'; BSCAN.rep = r.rep; BSCAN.done = Date.now(); odooLog({ ev: 'backup-scan', dir, tables: r.rep.tables }); }, e => { BSCAN.state = 'failed'; BSCAN.err = String(e && e.message || e).slice(0, 300); });
+        const real = findDump(dir); if (!real) return fail(400, 'dump.sql was not found in ' + dir + '. Unzip the Odoo backup first.');
+        BSCAN = { state: 'running', at: Date.now(), dir: real };
+        require('./tools/odoo-dump-report').run(real).then(r => { BSCAN.state = 'done'; BSCAN.rep = r.rep; BSCAN.done = Date.now(); odooLog({ ev: 'backup-scan', dir: real, tables: r.rep.tables }); }, e => { BSCAN.state = 'failed'; BSCAN.err = String(e && e.message || e).slice(0, 300); });
         return json(200, { ok: true, running: true });
       }
       if (p === '/api/odoo/clear' && m === 'POST') { OSESS = null; return json(200, { ok: true }); }
