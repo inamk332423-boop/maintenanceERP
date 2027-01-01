@@ -157,8 +157,8 @@ function applyChange(c, replay) {
 const TECH_BLOCK = new Set(['USERS', 'PJ', 'AC', 'CO', 'INT', 'CPO', 'ZREG', 'QT', 'SO', 'pyRuns', 'emps', 'bankTx']);
 const LIMITED_BLOCK = new Set(['USERS']);
 const READ_BLOCK_TECH = new Set(['PJ', 'AC', 'INT', 'CPO', 'QT', 'SO', 'pyRuns', 'emps', 'bankTx', 'ZREG']);
-const canRead = (u, doc, id) => doc === 'TRASH' || doc === 'ODOO' || doc === 'SEQ' ? false : u.role !== 'technician' ? true : doc === 'USERS' ? id === u.id : !READ_BLOCK_TECH.has(doc);
-const canWrite = (u, doc) => doc === 'ODOO' || doc === 'SEQ' ? false : u.role === 'admin' ? true : u.role === 'limited' ? !LIMITED_BLOCK.has(doc) : !TECH_BLOCK.has(doc);
+const canRead = (u, doc, id) => doc === 'TRASH' || doc === 'ODOO' || doc === 'SEQ' || doc === 'NOTIF' ? false : u.role !== 'technician' ? true : doc === 'USERS' ? id === u.id : !READ_BLOCK_TECH.has(doc);
+const canWrite = (u, doc) => doc === 'ODOO' || doc === 'SEQ' || doc === 'NOTIF' ? false : u.role === 'admin' ? true : u.role === 'limited' ? !LIMITED_BLOCK.has(doc) : !TECH_BLOCK.has(doc);
 
 /* ---------- sign-in ---------- */
 const authFile = path.join(DATA, 'auth.json');
@@ -248,20 +248,121 @@ if (!VAPID) { VAPID = WP.newVapid(); fs.writeFileSync(vapidFile, JSON.stringify(
 const subFile = path.join(DATA, 'push-subs.json');
 let SUBS = readJson(subFile, {});
 const saveSubs = () => DB.setting('push-subs', SUBS);
+/* only the real push services are accepted as a phone's address, so the server cannot be pointed at another site */
+const PUSH_HOSTS = /(^|\.)(fcm\.googleapis\.com|push\.apple\.com|push\.services\.mozilla\.com|notify\.windows\.com|push\.mozilla\.com)$/i;
+const pushHostOk = ep => { try { const u = new URL(ep); return u.protocol === 'https:' && (PUSH_HOSTS.test(u.hostname) || process.env.PUSH_ALLOW_ANY === '1'); } catch (e) { return false; } };
+const userActive = uid => { const u = userById(uid); return !!u && u.active !== false; };
+/* sends to every phone of the given users; resolves one result per phone: { uid, status, error } */
 async function pushTo(userIds, payload) {
+  const out = [];
   for (const uid of userIds) {
     const list = SUBS[uid] || []; if (!list.length) continue;
+    if (!userActive(uid)) { delete SUBS[uid]; saveSubs(); continue; }
     const keep = [];
-    for (const sub of list) { const r = await WP.send(sub, payload, VAPID, process.env.PUSH_CONTACT || 'mailto:admin@localhost'); if (r.status === 404 || r.status === 410) continue; keep.push(sub); }
+    for (const sub of list) {
+      const r = await WP.send(sub, payload, VAPID, process.env.PUSH_CONTACT || 'mailto:admin@localhost');
+      out.push({ uid, status: r.status, error: r.error || '' });
+      if (r.status === 404 || r.status === 410) continue; keep.push(sub);
+    }
     if (keep.length !== list.length) { SUBS[uid] = keep; saveSubs(); }
   }
+  return out;
 }
 /* a new alert for a technician also wakes that technician's installed app */
 function pushForChange(c) {
   if (c.doc !== 'notifs' || c.op !== 'row' || !c.isNew || !c.set || !c.set.tid || !c.set.text) return;
+  if (['assigned', 'changed', 'removed'].includes(c.set.kind)) return; /* job alerts are sent by jobAlertFor below, with the full details and a record */
   const ids = userRows().filter(u => u.techId === c.set.tid && u.active !== false).map(u => u.id);
   if (ids.length) pushTo(ids, { title: 'ServicePro', body: String(c.set.text).slice(0, 200), url: '/', tag: 'sp-' + (c.set.job || c.set.at || '') }).catch(() => {});
 }
+/* ---------- job alerts: a push to the assigned technician's phones when a job is assigned, moved, rescheduled, cancelled or made urgent, and a record of what happened to it ---------- */
+const NOTIF_MIN = +process.env.NOTIF_ESCALATE_MIN || 10;
+const NOTIF_LOG = path.join(DATA, 'notifications.jsonl');
+const nfLog = (o) => { try { fs.appendFileSync(NOTIF_LOG, JSON.stringify(Object.assign({ at: new Date().toISOString() }, o)) + '\n'); } catch (e) {} };
+const RANK = { failed: 0, sent: 1, delivered: 2, seen: 3, accepted: 4 };
+const NEEDS_ACCEPT = new Set(['assigned', 'rescheduled', 'urgent']);
+const ackToken = id => { const p = b64u(JSON.stringify({ n: id })); return p + '.' + sign(p); };
+const readAckToken = t => { try { const [p, g] = String(t).split('.'); const e = sign(p); if (!g || g.length !== e.length || !crypto.timingSafeEqual(Buffer.from(g), Buffer.from(e))) return null; return JSON.parse(Buffer.from(p, 'base64url').toString()).n; } catch (e) { return null; } };
+const nfRow = id => { const it = items.get(P('NOTIF', '', id)); return it ? Object.assign({ id }, it.d) : null; };
+function nfSet(id, patch, unset) { rev++; const c = { rev, op: 'row', doc: 'NOTIF', key: '', id, set: patch, unset: unset || [] }; applyChange(c); record(c); announce(); }
+const nfAll = () => { const out = []; for (const [pp, it] of items) if (it.t === 'row' && pp.startsWith('NOTIF' + SEP)) out.push(Object.assign({ id: pp.split(SEP)[2] }, it.d)); return out; };
+const openNf = new Set(); /* records that still wait to be accepted */
+const nfRestore = () => { for (const n of nfAll()) if (NEEDS_ACCEPT.has(n.kind) && !n.acceptedAt && !n.escalatedAt && !n.closedAt) openNf.add(n.id); };
+const techUsers = tid => userRows().filter(u => u.role === 'technician' && u.techId === tid && u.active !== false).map(u => u.id);
+const unreadFor = tid => nfAll().filter(n => n.tid === tid && NEEDS_ACCEPT.has(n.kind) && !n.acceptedAt && !n.closedAt).length;
+function jobLine(t) {
+  const a = (items.get(P('assets', '', t.asset)) || {}).d || {}, loc = a.site || a.name || '';
+  const day = t.date || new Date().toISOString().slice(0, 10), dd = new Date(day + 'T00:00:00Z');
+  const date = isNaN(dd) ? day : dd.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' });
+  const hm = h => { const m = Math.round(h * 60); return String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0'); };
+  const time = t.start != null ? hm(t.start) + ' - ' + hm(+t.start + (+t.dur || 1)) : '';
+  const pri = { urgent: 'Urgent', high: 'High', normal: 'Normal', low: 'Low' }[t.pri] || 'Normal';
+  return [t.id, t.cust || '', loc, date, time, 'Priority: ' + pri].filter(Boolean).join(' · ');
+}
+const KIND_TITLE = { assigned: 'You have another job', rescheduled: 'You have another job', urgent: 'You have another job', removed: 'Job taken off your list', cancelled: 'Job cancelled', test: 'Test notification' };
+const KIND_PREFIX = { rescheduled: 'Rescheduled: ', urgent: 'URGENT: ', removed: 'Given to another technician: ', cancelled: 'Cancelled: ' };
+/* sends (or sends again) one record to the phones of its technician and writes what happened */
+async function nfDeliver(id, by) {
+  const n = nfRow(id); if (!n) return null;
+  const uids = techUsers(n.tid);
+  const payload = { title: n.title, body: n.body, url: n.job ? '/?job=' + encodeURIComponent(n.job) + '&n=' + id : '/', tag: n.job ? 'job-' + n.job : 'sp-' + id, nid: id, ack: ackToken(id), unread: unreadFor(n.tid), kind: n.kind, urgent: n.pri === 'urgent' };
+  const res = uids.length ? await pushTo(uids, payload) : [];
+  const ok = res.filter(r => r.status >= 200 && r.status < 300).length, bad = res.filter(r => !(r.status >= 200 && r.status < 300));
+  const errs = (n.errors || []).slice(-8);
+  if (!uids.length) errs.push({ at: Date.now(), msg: 'This technician has no active login' });
+  else if (!res.length) errs.push({ at: Date.now(), msg: 'No phone has alerts turned on for this technician' });
+  bad.forEach(r => errs.push({ at: Date.now(), msg: 'The phone service refused it (' + (r.status || r.error || 'no answer') + ')' }));
+  const patch = { attempts: (n.attempts || 0) + 1, lastTryAt: Date.now(), devices: res.length, okN: ok, errors: errs.slice(-8) };
+  if (ok) { patch.sentAt = n.sentAt || Date.now(); if ((RANK[n.status] || 0) < RANK.sent) patch.status = 'sent'; }
+  else if (!n.status || n.status === 'failed') patch.status = 'failed';
+  nfSet(id, patch);
+  nfLog({ ev: ok ? 'sent' : 'failed', id, kind: n.kind, job: n.job, tid: n.tid, devices: res.length, ok, by: by || 'system', errors: bad.map(r => r.status || r.error) });
+  if (!ok) log('Job alert', id, 'not sent:', errs.length ? errs[errs.length - 1].msg : '');
+  return nfRow(id);
+}
+async function nfCreate(o) {
+  const id = 'n' + Date.now().toString(36) + crypto.randomBytes(3).toString('hex');
+  nfSet(id, Object.assign({ at: Date.now(), status: 'failed', attempts: 0 }, o));
+  if (NEEDS_ACCEPT.has(o.kind)) openNf.add(id);
+  await nfDeliver(id, o.by);
+  return id;
+}
+function nfBump(id, st, field, at) { const n = nfRow(id); if (!n) return; const patch = {}; if (!n[field]) patch[field] = at || Date.now(); if ((RANK[n.status] || 0) < RANK[st]) patch.status = st; if (Object.keys(patch).length) nfSet(id, patch); if (st === 'accepted') openNf.delete(id); }
+const visibleJob = d => !!d && !!d.tech && d.start != null && d.status !== 'done' && d.status !== 'invoiced' && d.status !== 'cancelled';
+/* called after every accepted change: looks at a job row before and after */
+function jobAlertFor(c, prev) {
+  if (c.doc !== 'tickets' || (c.op !== 'row' && c.op !== 'del') || c.id == null) return;
+  const now = c.op === 'row' ? (items.get(P('tickets', c.key || '', c.id)) || {}).d : null;
+  const was = prev || null, vb = visibleJob(was), va = visibleJob(now), job = String(c.id);
+  const one = (tid, kind, t, by) => { if (!tid) return; nfCreate({ kind, job, tid, title: KIND_TITLE[kind], body: KIND_PREFIX[kind] ? KIND_PREFIX[kind] + jobLine(t) : jobLine(t), pri: t.pri || 'normal', by }).catch(e => log('Job alert error:', e && e.message)); };
+  const by = c.by || 'office';
+  if (!vb && va) one(now.tech, 'assigned', now, by);
+  else if (vb && !va) { const gone = !now || now.status === 'cancelled'; one(was.tech, gone ? 'cancelled' : 'removed', was, by); if (!gone && now && now.tech && now.tech !== was.tech) { /* handled as a new job below */ } closeOpen(job, was.tech); }
+  else if (vb && va) {
+    if (was.tech !== now.tech) { one(now.tech, 'assigned', now, by); one(was.tech, 'removed', was, by); closeOpen(job, was.tech); }
+    else if (was.date !== now.date || was.start !== now.start || was.dur !== now.dur) one(now.tech, 'rescheduled', now, by);
+    else if (was.pri !== 'urgent' && now.pri === 'urgent') one(now.tech, 'urgent', now, by);
+  }
+}
+/* when a job is taken from a technician, the waiting records for that technician no longer need an answer */
+function closeOpen(job, tid) { for (const id of [...openNf]) { const n = nfRow(id); if (n && n.job === job && n.tid === tid) { nfSet(id, { closedAt: Date.now() }); openNf.delete(id); } } }
+/* nobody accepted within NOTIF_MIN minutes: the admins are told once */
+async function nfEscalate() {
+  const cut = Date.now() - NOTIF_MIN * 60000;
+  for (const id of [...openNf]) {
+    const n = nfRow(id); if (!n || n.acceptedAt || n.closedAt || n.escalatedAt) { openNf.delete(id); continue; }
+    if (n.at > cut) continue;
+    const jt = (items.get(P('tickets', '', n.job)) || {}).d;
+    if (!visibleJob(jt) || jt.tech !== n.tid) { nfSet(id, { closedAt: Date.now() }); openNf.delete(id); continue; }
+    nfSet(id, { escalatedAt: Date.now() }); openNf.delete(id);
+    const admins = userRows().filter(u => (u.role === 'admin' || u.role === 'limited') && u.active !== false).map(u => u.id);
+    const tn = ((items.get(P('techs', '', n.tid)) || {}).d || {}).name || n.tid;
+    const res = await pushTo(admins, { title: 'Job not accepted', body: n.job + ' has not been accepted by ' + tn + ' after ' + NOTIF_MIN + ' minutes.', url: '/?page=jobalerts', tag: 'esc-' + id, kind: 'escalation' }).catch(() => []);
+    nfLog({ ev: 'escalated', id, job: n.job, tid: n.tid, admins: res.length });
+    log('Job', n.job, 'not accepted after', NOTIF_MIN, 'minutes; admins told');
+  }
+}
+nfRestore(); setInterval(() => nfEscalate().catch(() => {}), +process.env.NOTIF_TICK_MS || 20000).unref();
 /* ---- who changed what: every accepted change is written to <data>/audit/<month>.jsonl (values of short fields are kept so a change can be traced) ---- */
 const AUDIT = path.join(DATA, 'audit');
 const SKIP_AUDIT = new Set(['notifs', 'nums']);
@@ -412,6 +513,11 @@ async function route(req, res, url, body) {
     return json(200, { token: makeToken(u), user: publicUser(u) });
   }
 
+  /* a phone tells the server it got or opened a push (the service worker has no sign-in, so the message carries a signed code) */
+  if (p === '/api/push/ack' && m === 'POST') {
+    const b = body || {}, id = readAckToken(b.t); if (!id || !nfRow(id)) return fail(400, 'Unknown');
+    const ev = b.ev === 'seen' ? 'seen' : 'delivered'; nfBump(id, ev, ev + 'At'); nfLog({ ev, id }); return json(200, { ok: true });
+  }
   if (p.startsWith('/api/inbound/') && m === 'POST') {
     const r = CONN.inbound(p.slice(13), req.headers['x-portal-key'] || url.searchParams.get('key'), body);
     await saved();
@@ -586,15 +692,46 @@ async function route(req, res, url, body) {
       return json(200, { data });
     } catch (e) { log('Document reading error:', e && e.name); return json(502, { error: 'The reading service did not answer', code: 'upstream_error' }); }
   }
+  if (p === '/api/push/unsubscribe' && m === 'POST') {
+    const ep = String((body || {}).endpoint || ''); let n = 0;
+    for (const uid of Object.keys(SUBS)) { const k = (SUBS[uid] || []).filter(x => x.endpoint !== ep); if (k.length !== (SUBS[uid] || []).length) { SUBS[uid] = k; n++; } }
+    if (n) { saveSubs(); await saved(); } log('Phone alerts turned off for', user.username); return json(200, { ok: true });
+  }
+  if (p === '/api/notif/ack' && m === 'POST') {
+    const b = body || {}, ev = b.ev === 'accepted' ? 'accepted' : 'seen';
+    const mine = nfAll().filter(n => n.tid === user.techId && (b.id ? n.id === b.id : n.job === String(b.job || '')) && n.kind !== 'test' && !n.closedAt).sort((x, y) => y.at - x.at);
+    const n = mine.find(x => NEEDS_ACCEPT.has(x.kind)) || mine[0]; if (!n) return json(200, { ok: true, none: true });
+    nfBump(n.id, ev, ev + 'At'); nfLog({ ev, id: n.id, by: user.username }); await saved(); return json(200, { ok: true, id: n.id });
+  }
+  if (p === '/api/notifs' && m === 'GET') {
+    if (user.role !== 'admin' && user.role !== 'limited') return fail(403, 'Not allowed');
+    const lim = Math.min(1000, +url.searchParams.get('limit') || 300);
+    const list = nfAll().sort((a, b) => b.at - a.at).slice(0, lim);
+    const devices = {}; for (const u of userRows()) if (u.role === 'technician' && u.techId && u.active !== false) devices[u.techId] = (devices[u.techId] || 0) + ((SUBS[u.id] || []).length);
+    return json(200, { list, devices, minutes: NOTIF_MIN });
+  }
+  if (p === '/api/notif/resend' && m === 'POST') {
+    if (user.role !== 'admin' && user.role !== 'limited') return fail(403, 'Not allowed');
+    const n = nfRow(String((body || {}).id || '')); if (!n) return fail(404, 'No such notification');
+    if (n.job && NEEDS_ACCEPT.has(n.kind)) { const jt = (items.get(P('tickets', '', n.job)) || {}).d; if (!visibleJob(jt) || jt.tech !== n.tid) return fail(400, 'This job is no longer assigned to that technician'); }
+    const r = await nfDeliver(n.id, user.username); await saved(); return json(200, { ok: true, n: r });
+  }
+  if (p === '/api/notif/test' && m === 'POST') {
+    if (user.role !== 'admin' && user.role !== 'limited' && user.role !== 'technician') return fail(403, 'Not allowed');
+    const tid = user.role === 'technician' ? user.techId : String((body || {}).techId || ''); if (!tid) return fail(400, 'Choose a technician');
+    const id = await nfCreate({ kind: 'test', job: '', tid, title: KIND_TITLE.test, body: 'If you can hear and see this, job alerts work on this phone.', by: user.username });
+    await saved(); return json(200, { ok: true, n: nfRow(id) });
+  }
   if (p === '/api/push/key' && m === 'GET') return json(200, { key: VAPID.pub });
   if (p === '/api/push/subscribe' && m === 'POST') {
     const sub = (body || {}).sub;
-    if (!sub || typeof sub.endpoint !== 'string' || !sub.keys || !sub.keys.p256dh || !sub.keys.auth || !/^https:\/\//.test(sub.endpoint)) return fail(400, 'Bad subscription');
+    if (!sub || typeof sub.endpoint !== 'string' || !sub.keys || !sub.keys.p256dh || !sub.keys.auth || !pushHostOk(sub.endpoint)) return fail(400, 'Bad subscription');
+    for (const uid of Object.keys(SUBS)) if (uid !== user.id) SUBS[uid] = (SUBS[uid] || []).filter(x => x.endpoint !== sub.endpoint);
     const list = (SUBS[user.id] || []).filter(x => x.endpoint !== sub.endpoint);
     list.push({ endpoint: sub.endpoint, keys: { p256dh: String(sub.keys.p256dh), auth: String(sub.keys.auth) }, at: Date.now() });
     SUBS[user.id] = list.slice(-5); saveSubs(); await saved(); return json(200, { ok: true });
   }
-  if (p === '/api/push/test' && m === 'POST') { pushTo([user.id], { title: 'ServicePro', body: 'Phone alerts are on.', url: '/' }).then(() => json(200, { ok: true })); return; }
+  if (p === '/api/push/test' && m === 'POST') { if (!user.techId) { pushTo([user.id], { title: 'ServicePro', body: 'Phone alerts are on.', url: '/' }).then(() => json(200, { ok: true })); return; } const id = await nfCreate({ kind: 'test', job: '', tid: user.techId, title: KIND_TITLE.test, body: 'If you can hear and see this, job alerts work on this phone.', by: user.username }); await saved(); return json(200, { ok: true, n: nfRow(id) }); }
 
   if (p === '/api/me') return json(200, { user: who, rev });
   if (p === '/api/state' && m === 'GET') return json(200, fullState(user));
@@ -642,8 +779,9 @@ async function route(req, res, url, body) {
       if (c.doc === 'USERS' && c.op === 'del' && entry.id === user.id) continue;
       const bad = DB.refuse(entry); if (bad) { log('Refused', user.username, c.op, c.doc, entry.id || c.key, bad); if (!denied.includes(c.doc)) denied.push(c.doc); continue; }
       const before = (entry.op === 'row' && items.get(P(entry.doc, entry.key, entry.id))) ? Object.assign({}, items.get(P(entry.doc, entry.key, entry.id)).d) : null;
+      const jobBefore = entry.doc === 'tickets' && items.get(P(entry.doc, entry.key, entry.id)) ? Object.assign({}, items.get(P(entry.doc, entry.key, entry.id)).d) : null;
       if (entry.op === 'del') trashPut(user, entry, items.get(P(entry.doc, entry.key, entry.id)));
-      rev++; entry.rev = rev; applyChange(entry); record(entry); n++; auditWrite(user, entry, before); pushForChange(Object.assign({ isNew: c.isNew }, c));
+      rev++; entry.rev = rev; applyChange(entry); record(entry); n++; auditWrite(user, entry, before); pushForChange(Object.assign({ isNew: c.isNew }, c)); jobAlertFor({ doc: entry.doc, key: entry.key, op: entry.op, id: entry.id, by: user.username }, jobBefore);
     }
     if (sinceTrim > 3000) trimChanges();
     const reached = rev;

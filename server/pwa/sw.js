@@ -1,5 +1,5 @@
 /* ServicePro service worker: keeps the app open without a connection. Data is never cached here; the app syncs it. */
-const SHELL = 'servicepro-shell-v2';
+const SHELL = 'servicepro-shell-v3';
 self.addEventListener('install', e => { e.waitUntil(caches.open(SHELL).then(c => c.addAll(['/', '/manifest.webmanifest', '/icons/icon-192.png']).catch(() => {})).then(() => self.skipWaiting())); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== SHELL).map(k => caches.delete(k)))).then(() => self.clients.claim())); });
 self.addEventListener('fetch', e => {
@@ -14,11 +14,23 @@ self.addEventListener('fetch', e => {
 });
 
 /* phone alerts: the server sends a short message and the phone shows it, even when the app is closed */
+const ackTo = (t, ev) => t ? fetch('/api/push/ack', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ t, ev }), keepalive: true }).catch(() => {}) : Promise.resolve();
 self.addEventListener('push', e => {
   let d = {}; try { d = e.data ? e.data.json() : {}; } catch (x) { d = { body: e.data && e.data.text() }; }
-  e.waitUntil(self.registration.showNotification(d.title || 'ServicePro', { body: d.body || '', tag: d.tag || 'servicepro', icon: '/icons/icon-192.png', badge: '/icons/icon-192.png', data: { url: d.url || '/' }, renotify: true, requireInteraction: false }));
+  const job = d.kind && d.kind !== 'test' && d.kind !== 'escalation' && d.tag && d.tag.indexOf('job-') === 0;
+  const work = [
+    self.registration.showNotification(d.title || 'ServicePro', { body: d.body || '', tag: d.tag || 'servicepro', renotify: true, requireInteraction: true, silent: false, vibrate: [400, 150, 400, 150, 800], icon: '/icons/icon-192.png', badge: '/icons/icon-192.png', timestamp: Date.now(), data: { url: d.url || '/', ack: d.ack || '', nid: d.nid || '', kind: d.kind || '' } }),
+    ackTo(d.ack, 'delivered'),
+    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(cs => cs.forEach(c => c.postMessage({ type: 'job-alert', kind: d.kind || '', tag: d.tag || '', title: d.title || '', body: d.body || '', url: d.url || '/', nid: d.nid || '' })))
+  ];
+  if (typeof d.unread === 'number' && self.navigator && self.navigator.setAppBadge) work.push((d.unread > 0 ? self.navigator.setAppBadge(d.unread) : self.navigator.clearAppBadge()).catch(() => {}));
+  e.waitUntil(Promise.all(work));
 });
 self.addEventListener('notificationclick', e => {
   e.notification.close();
-  e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(cs => { for (const c of cs) { if ('focus' in c) return c.focus(); } return self.clients.openWindow((e.notification.data && e.notification.data.url) || '/'); }));
+  const data = e.notification.data || {}, url = data.url || '/';
+  e.waitUntil(Promise.all([ackTo(data.ack, 'seen'), self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(cs => {
+    for (const c of cs) { if ('focus' in c) { c.postMessage({ type: 'open-url', url }); return c.focus(); } }
+    return self.clients.openWindow(url);
+  })]));
 });
