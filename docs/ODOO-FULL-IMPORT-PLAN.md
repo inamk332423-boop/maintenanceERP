@@ -72,3 +72,11 @@ A report (on screen and as a file) with **one table per data type**: Odoo count 
 | 16 to 18 Jan | Print formats and templates | sample PDFs |
 | by 20 Jan | **Final backup and delta import**, proof report, live import after a fresh ServicePro backup and restore test | stop entering data in Odoo the day before |
 | 20 to 23 Jan | Spare days. Keep the backup zip for good. | |
+
+## 9. Progress
+**Step 1 (built, tested on a made-up backup): the backup count report.** `server/tools/odoo-dump-report.js`. Reads the unzipped backup (`dump.sql` + `filestore`), changes nothing, and prints one line per data type: what Odoo said, what the backup holds, the table's total rows, and Match / DIFFERENT / NOT IN BACKUP. It also shows journal entry types, message types, attachments with no file in the filestore, the custom Stations table, and every other table that holds data, so nothing is missed. The output holds counts and table names only (safe to send).
+```
+mkdir -p /root/odoo-backup && cd /root/odoo-backup && unzip -q /path/to/odoo-backup.zip
+cd /var/www/maintenanceerp && nice node server/tools/odoo-dump-report.js /root/odoo-backup --out /root/odoo-report.json
+```
+Keep `/root/odoo-backup` outside the app and data folders. Next: the preview and import for the types in section 3, starting with the ones that are new.
