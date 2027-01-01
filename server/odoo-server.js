@@ -6,13 +6,14 @@
  *  - is applied in one pass; any error, or a crash half way (found at the next start), puts every record back. */
 const fs = require('fs'), path = require('path');
 const MIG = require('./migrate-odoo');
+const XLS = require('./xlsx-read'), MX = require('./migrate-xlsx');
 
 module.exports = function (X) {
   const { DATA, log, items, SEP, P, applyChange, record, announce, safetyCopy, nextRev, DB, BK, readJson, writeJsonAtomic } = X;
   const ODIR = path.join(DATA, 'odoo');
   let OSESS = null;          // what the admin uploaded: { files, report, attBuf, attEntries, attNames }
   let OBUSY = false;
-  let BSCAN = null, UZ = null;
+  let BSCAN = null, UZ = null, XSESS = null;
   /* zip files the page may unzip: *.zip directly inside the folders that hold (or sit beside) the backup folders, never a path typed by the user */
   const zipDirs = () => [...new Set([DATA, ...backupDirs().map(d => path.dirname(d)), ...backupDirs()])];
   const zipList = () => { const out = []; for (const d of zipDirs()) { let l = []; try { l = fs.readdirSync(d); } catch (e) {} for (const f of l) if (/\.zip$/i.test(f)) { try { const fp = path.join(d, f), st = fs.statSync(fp); if (st.isFile()) out.push({ path: fp, name: f, size: st.size }); } catch (e) {} } } return out; };
@@ -58,14 +59,14 @@ module.exports = function (X) {
   const runs = () => { try { return fs.readdirSync(ODIR).filter(n => /^run-.*\.json$/.test(n)).sort().map(n => readJson(path.join(ODIR, n), null)).filter(Boolean); } catch (e) { return []; } };
   const trim = r => Object.assign({}, r, { files: r.files.map(f => Object.assign({}, f, { errList: f.errList.slice(0, 200), warnList: f.warnList.slice(0, 200) })), attachments: r.attachments && Object.assign({}, r.attachments, { missingList: (r.attachments.missingList || []).slice(0, 300) }) });
 
-  async function apply(user) {
+  async function apply(user, src) {
     if (OBUSY) throw new Error('An import is already running.');
     OBUSY = true;
     try {
-      if (!OSESS) throw new Error('Upload the Odoo files first.');
+      if (!src && !OSESS) throw new Error('Upload the Odoo files first.');
       const bk = BK() ? await BK().info() : null;
       if (!bk || !bk.lastOkAt || Date.now() - bk.lastOkAt > 3600 * 1000) throw Object.assign(new Error('Make a backup first (Backup page, Back up now). The last good backup must be less than one hour old.'), { code: 409 });
-      const built = build();
+      const built = src ? src.built : build();
       if (!built.report.ok) throw Object.assign(new Error('The files have errors. Fix them and run the dry run again. Nothing was imported.'), { code: 422, report: built.report });
       safetyCopy('before-odoo-import');
       const id = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19), file = path.join(ODIR, 'run-' + id + '.json');
@@ -82,7 +83,7 @@ module.exports = function (X) {
           applyChange(e); record(e);
           if (process.env.ODOO_TEST_CRASH_AFTER && ++count === +process.env.ODOO_TEST_CRASH_AFTER) process.exit(7);   // used by the tests only: the server stops half way
         }
-        if (OSESS.attBuf) for (const o of built.ops) if (o.doc === 'ODOO' && o.key === 'attachments' && o.set.fileKey) {
+        if (!src && OSESS.attBuf) for (const o of built.ops) if (o.doc === 'ODOO' && o.key === 'attachments' && o.set.fileKey) {
           const n = OSESS.attNames.find(nm => new RegExp('^[^/]+/\\d+_' + o.e.split(':')[2] + '_').test(nm)), en = n && OSESS.attEntries.find(x => x.name === n);
           if (en) { await DB.putPhoto(o.set.fileKey, MIG.zipRead(OSESS.attBuf, en)); stored++; }
         }
@@ -92,8 +93,8 @@ module.exports = function (X) {
         run.status = 'rolled-back'; run.note = 'Error: ' + e.message + '. Every record was put back.'; delete run.undo; writeJsonAtomic(file, run); odooLog({ run: id, event: 'import failed and was rolled back', error: e.message });
         throw Object.assign(new Error('The import failed and was rolled back. Nothing changed. ' + e.message), { code: 500 });
       }
-      const after = MIG.verify(items, built.expected, SEP, OSESS.attBuf ? stored : null);
-      run.status = 'done'; run.doneAt = Date.now(); run.stored = stored; run.check = { ok: after.ok, checks: after.checks, accountDiffs: after.accountDiffs.slice(0, 200), stockDiffs: after.stockDiffs.slice(0, 200) }; run.report = trim(built.report);
+      const after = src ? Object.assign({ accountDiffs: [], stockDiffs: [] }, MX.verify(items, built.expected, SEP)) : MIG.verify(items, built.expected, SEP, OSESS.attBuf ? stored : null);
+      run.status = 'done'; run.doneAt = Date.now(); run.stored = stored; run.check = { ok: after.ok, checks: after.checks, accountDiffs: after.accountDiffs.slice(0, 200), stockDiffs: after.stockDiffs.slice(0, 200) }; run.report = src ? built.report : trim(built.report);
       writeJsonAtomic(file, run); DB.audit({ at: Date.now(), by: user.username, role: user.role, op: 'import', doc: 'odoo', key: '', id, f: {} });
       odooLog({ run: id, event: 'import done', by: user.username, check: after.ok ? 'all figures match' : 'DIFFERENCES FOUND', counts: built.report.totals });
       announce(); log('Odoo import ' + id + ' done by ' + user.username + ': ' + built.ops.length + ' records, check ' + (after.ok ? 'passed' : 'FOUND DIFFERENCES'));
@@ -106,6 +107,7 @@ module.exports = function (X) {
     /* office users with the Limited role may READ the imported history (list, numbers, files); everything else here is admin only */
     const readOnly = m === 'GET' && (p === '/api/odoo/list' || p === '/api/odoo/numbers' || p === '/api/odoo/summary' || p === '/api/odoo/paycheck' || p === '/api/odoo/duplicates' || p === '/api/odoo/stockcheck' || p === '/api/odoo/search' || p.startsWith('/api/odoo/file/'));
     if (user.role !== 'admin' && !(readOnly && user.role === 'limited')) return fail(403, 'Admin only');
+    if (user.role !== 'admin' && MX.SENSITIVE.has(String(url.searchParams.get('kind') || ''))) return fail(403, 'Pay records are for the administrator only');
     try {
       if (p === '/api/odoo/zip' && m === 'POST') {
         const part = url.searchParams.get('part') === 'attachments' ? 'att' : 'main', buf = Buffer.isBuffer(body) ? body : Buffer.alloc(0);
@@ -119,6 +121,26 @@ module.exports = function (X) {
         const f = (body || {}).files; if (!f || typeof f !== 'object') return fail(400, 'No files');
         OSESS = OSESS || {}; OSESS.files = Object.assign(OSESS.files || {}, f); OSESS.report = null;
         return json(200, { ok: true, files: Object.keys(OSESS.files).length, names: Object.keys(OSESS.files).sort() });
+      }
+      /* the one-workbook export (.xlsx, a sheet per Odoo list): upload, preview (writes nothing), apply */
+      if (p === '/api/odoo/xlsx' && m === 'POST') {
+        const part = url.searchParams.get('part') === 'manifest' ? 'manifest' : 'data', buf = Buffer.isBuffer(body) ? body : Buffer.alloc(0);
+        let wb; try { wb = XLS.readWorkbook(buf); } catch (e) { return fail(400, 'This is not a readable .xlsx file (' + e.message + ')'); }
+        XSESS = XSESS || {};
+        if (part === 'manifest') { const sh = wb.sheets.find(x => x.head.includes('Attachment ID')); if (!sh) return fail(400, 'No "Attachment ID" column found. This is not the Expected Files list.'); XSESS.manifest = XLS.objects(sh); XSESS.built = null; return json(200, { ok: true, part, rows: XSESS.manifest.rows.length }); }
+        if (!wb.sheets.some(x => x.name === 'Contacts') || !wb.sheets.some(x => x.name === 'Invoices and Entries')) return fail(400, 'This does not look like the Odoo all-data workbook (no Contacts or Invoices and Entries sheet).');
+        XSESS.wb = wb; XSESS.built = null; XSESS.at = Date.now(); return json(200, { ok: true, part, sheets: wb.sheets.length, rows: wb.sheets.reduce((t, x) => t + x.rows.length, 0) });
+      }
+      if (p === '/api/odoo/xlsx-preview' && m === 'GET') {
+        if (!XSESS || !XSESS.wb) return fail(400, 'Upload the Odoo workbook first.');
+        const allExt = new Set(); for (const [pp, it] of items) if (it.t === 'row' && it.d && it.d.ext && /^odoo:/.test(it.d.ext)) allExt.add(it.d.ext);
+        XSESS.built = MX.build(XSESS.wb, { byExt: index(), allExt, manifest: XSESS.manifest || null });
+        return json(200, { report: XSESS.built.report, manifest: !!XSESS.manifest, at: XSESS.at });
+      }
+      if (p === '/api/odoo/xlsx-apply' && m === 'POST') {
+        if (String((body || {}).confirm || '') !== 'IMPORT') return fail(400, 'Type IMPORT to confirm.');
+        if (!XSESS || !XSESS.built) return fail(400, 'Show the preview first.');
+        return json(200, await apply(user, { built: XSESS.built }));
       }
       /* counts what is inside an unzipped Odoo backup (read only). Only folders meant for it may be read. */
       if (p === '/api/odoo/backup-scan' && m === 'GET') return json(200, { job: BSCAN ? { state: BSCAN.state, at: BSCAN.at, dir: BSCAN.dir, err: BSCAN.err || '', rep: BSCAN.rep || null } : null, dirs: backupDirs(), unzipped: backupDirs().map(findDump).find(Boolean) || '', zips: zipList(), unzip: UZ ? { state: UZ.state, zip: UZ.zip, to: UZ.to, at: UZ.at, err: UZ.err || '', files: UZ.files || 0 } : null });

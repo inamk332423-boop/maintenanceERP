@@ -1121,8 +1121,8 @@ const server = http.createServer((req, res) => {
   if (!url.pathname.startsWith('/api/')) return serveStatic(req, res, url.pathname);
   if (req.method === 'GET' || req.method === 'HEAD' || url.pathname === '/api/events') return answer(req, res, url, null);
   let size = 0; const parts = [];
-  const rawFile = (url.pathname === '/api/files' || url.pathname === '/api/odoo/zip') && req.method === 'POST';
-  const limit = url.pathname === '/api/odoo/zip' ? 400 * 1024 * 1024 : url.pathname === '/api/odoo/files' ? 80 * 1024 * 1024 : rawFile ? MAX_FILE : url.pathname.startsWith('/api/blob/') || url.pathname === '/api/push' ? MAX_BODY : url.pathname === '/api/read-document' ? 24 * 1024 * 1024 : 2 * 1024 * 1024;
+  const rawFile = (url.pathname === '/api/files' || url.pathname === '/api/odoo/zip' || url.pathname === '/api/odoo/xlsx') && req.method === 'POST';
+  const limit = url.pathname === '/api/odoo/zip' || url.pathname === '/api/odoo/xlsx' ? 400 * 1024 * 1024 : url.pathname === '/api/odoo/files' ? 80 * 1024 * 1024 : rawFile ? MAX_FILE : url.pathname.startsWith('/api/blob/') || url.pathname === '/api/push' ? MAX_BODY : url.pathname === '/api/read-document' ? 24 * 1024 * 1024 : 2 * 1024 * 1024;
   req.on('data', d => { size += d.length; if (size > limit) { res.writeHead(413); res.end(); req.destroy(); } else parts.push(d); });
   req.on('end', () => {
     if (rawFile) return answer(req, res, url, Buffer.concat(parts));
