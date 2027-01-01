@@ -1086,10 +1086,11 @@ async function route(req, res, url, body) {
 }
 
 /* ---------- static files: the web app and the installable-app files ---------- */
-const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.png': 'image/png', '.svg': 'image/svg+xml', '.ico': 'image/x-icon', '.css': 'text/css' };
+const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.png': 'image/png', '.svg': 'image/svg+xml', '.ico': 'image/x-icon', '.css': 'text/css', '.woff2': 'font/woff2' };
 const STATIC = { '/': 'index.html', '/index.html': 'index.html', '/manifest.webmanifest': 'server/pwa/manifest.webmanifest', '/sw.js': 'server/pwa/sw.js' };
 function serveStatic(req, res, p) {
   let rel = STATIC[p];
+  if (!rel && /^\/fonts\/[a-z0-9._-]+\.woff2$/i.test(p)) rel = 'server/pwa' + p;
   if (!rel && p.startsWith('/icons/') && /^\/icons\/[a-z0-9._-]+$/i.test(p)) rel = 'server/pwa' + p;
   if (!rel) { res.writeHead(404); return res.end('Not found'); }
   const f = path.join(WEB, rel);
