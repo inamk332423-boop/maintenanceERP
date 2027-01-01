@@ -52,7 +52,7 @@ const { chromium, devices } = require('playwright');
   await tp.evaluate(() => navigator.serviceWorker.dispatchEvent(new MessageEvent('message', { data: { type: 'job-alert', kind: 'assigned', tag: 'job-JS900', title: 'You have another job', body: 'x', url: '/?job=JS900', nid: 'x' } })));
   for (let k = 0; k < 20 && !(await tp.$('.nfov')); k++) await sleep(300);
   ok(await tp.$('.nfov') !== null, 'while the app is open the full-screen alert appears');
-  ok(JSON.stringify(await tp.evaluate(() => [...document.querySelectorAll('.nfov button')].map(b => b.textContent.trim()))) === '["View","Accept"]', 'it offers View and Accept');
+  ok(JSON.stringify(await tp.evaluate(() => [...document.querySelectorAll('.nfov button')].map(b => b.textContent.trim()))) === '["View","Accept","Reject"]', 'it offers View, Accept and Reject');
   ok(await T(tp, "nfTimer!==null"), 'the alarm is ringing');
   const badge = await tp.evaluate(() => window.__badge); await sleep(1700); const badge2 = await tp.evaluate(() => window.__badge);
   ok(badge2.some(n => n > 0), 'the app icon badge shows the unread count (' + JSON.stringify(badge2) + ')');
@@ -61,6 +61,24 @@ const { chromium, devices } = require('playwright');
   const acc = ((await api(s, '/api/notifs', null, tk)).list || []).find(x => x.job === 'JS900' && x.kind === 'assigned');
   ok(acc && acc.status === 'accepted' && acc.acceptedAt && acc.seenAt, 'the office sees Seen and Accepted with times (' + (acc && acc.status) + ')');
   await sleep(1700); ok((await tp.evaluate(() => window.__badge)).slice(-1)[0] === 0, 'the badge clears when nothing is waiting');
+
+  /* the technician turns a job down with a reason: the office is told, the repeats and the 10-minute alert stop */
+  await T(ap, "tickets.push({id:'JS901',title:'Valve',cust:'Al Waha Hotel',asset:'AST-0087',pri:'normal',type:'CM',status:'assigned',tech:'t1',start:13,dur:1,date:isoDay(0),slaAt:0,parts:[],photos:{},local:null,events:[ev('Now','Created')]});0");
+  for (let k = 0; k < 30 && !((await api(s, '/api/notifs', null, tk)).list || []).some(x => x.job === 'JS901'); k++) await sleep(300);
+  await tp.evaluate(() => navigator.serviceWorker.dispatchEvent(new MessageEvent('message', { data: { type: 'job-alert', kind: 'assigned', tag: 'job-JS901', title: 'You have another job', body: 'x', url: '/?job=JS901', nid: 'y' } })));
+  for (let k = 0; k < 20 && !(await tp.$('.nfov [data-act=nfRejOpen]')); k++) await sleep(300);
+  ok(await tp.$('.nfov [data-act=nfRejOpen]') !== null, 'the full-screen alert also has a Reject button');
+  await tp.click('.nfov [data-act=nfRejOpen]'); await tp.waitForSelector('#nr-r'); await sleep(300);
+  ok(await T(tp, "nfTimer===null"), 'Reject stops the alarm and opens the reason form');
+  await tp.fill('#nr-n', 'far away'); await tp.click('[data-act=nfRejSend]'); await sleep(1500);
+  const rj = ((await api(s, '/api/notifs', null, tk)).list || []).find(x => x.job === 'JS901' && x.kind === 'assigned');
+  ok(rj && rj.status === 'rejected' && rj.rejectedAt && /Busy with another job: far away/.test(rj.rejectReason), 'the office record says Rejected with the reason and the time (' + (rj && rj.status) + ')');
+  ok(/Rejected/.test(await tp.innerText('.phone')), 'the technician sees the alert as Rejected');
+  ok(!(await api(s, '/api/notif/resend', { id: rj.id }, tk)).ok, 'a rejected job cannot be re-sent until it is given to someone else');
+  await T(ap, "state.page='jobalerts';render();0"); await sleep(1500); await ap.click('[data-act=jaRefresh]'); await sleep(1200);
+  ok(/Rejected/.test(await ap.innerText('main')) && /far away/.test(await ap.innerText('main')), 'the Job alerts page shows Rejected and the reason');
+  await sleep(4500);
+  ok(((await api(s, '/api/notifs', null, tk)).list || []).find(x => x.id === rj.id).escalatedAt === undefined, 'a rejected job is not also reported as not accepted');
 
   /* iPhone, opened in Safari and not yet on the Home Screen: the steps are shown instead of a button that cannot work */
   const ictx = await br.newContext({ ...devices['iPhone 13'], deviceScaleFactor: 1 }), ip = await ictx.newPage(); ip.on('pageerror', e => errs.push('I: ' + e.message));
