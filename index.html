@@ -630,7 +630,10 @@ button.vcrow{cursor:pointer}
  body.techapp .ph-head{position:sticky;top:0;z-index:6;background:var(--surface);flex:none}
  body.techapp .ph-body,body.techapp .phone.athome .ph-body{flex:1 0 auto;min-height:0;overflow:visible}
  body.techapp .ph-foot{position:sticky;bottom:0;z-index:6;flex:none;margin-top:auto;padding-bottom:max(10px,env(safe-area-inset-bottom,0px))}
- body.techapp .tm-scrim,body.techapp .tm-win{position:fixed}
+ body.techapp .tm-scrim,body.techapp .tm-win{position:fixed;top:calc(env(safe-area-inset-top,0px) + var(--tbh,46px));bottom:0}
+ body.techapp .tm-win{max-height:none}
+ body.techapp .tm-top{padding-top:16px;flex:none}
+ body.techapp .tm-list{flex:1;min-height:0;padding-bottom:max(12px,env(safe-area-inset-bottom,0px))}
  body.techapp .pnav button,body.techapp .jobcard,body.techapp .btn,body.techapp .thtile,body.techapp .tmenu{transition:transform .08s ease,background .12s ease}
  body.techapp .pnav button:active,body.techapp .jobcard:active,body.techapp .btn:active,body.techapp .thtile:active{transform:scale(.96)}
  body.techapp .ph-body{padding-inline:max(14px,env(safe-area-inset-left,0px),calc((100% - 720px)/2))}

@@ -87,7 +87,7 @@ async function load() {
     if (!it || it.m < c.rev) applyChange(c, true);
     rev = c.rev; DB.item(p, items.get(p), rev);
   }
-  AUTH = { users: s.auth }; SUBS = s.settings['push-subs'] || {}; SEEN = s.settings['portal-seen'] || {};
+  AUTH = { users: s.auth }; SUBS = s.settings['push-subs'] || {}; DEVS = s.settings['push-devices'] || {}; SEEN = s.settings['portal-seen'] || {};
   for (const [k, v] of Object.entries(s.settings.positions || {})) LIVEPOS.set(k, v);
   await DB.flush();
 }
@@ -100,6 +100,7 @@ async function importFiles() {
   for (const h of list(BLOBS)) { await DB.putPhoto(h, fs.readFileSync(path.join(BLOBS, h))); photos++; }
   for (const id of Object.keys(AUTH.users)) DB.auth(id, AUTH.users[id]);
   if (Object.keys(SUBS).length) DB.setting('push-subs', SUBS);
+  if (Object.keys(DEVS).length) DB.setting('push-devices', DEVS);
   if (Object.keys(SEEN).length) DB.setting('portal-seen', SEEN);
   if (LIVEPOS.size) DB.setting('positions', Object.fromEntries(LIVEPOS));
   readLines(AUDIT, (x, id) => DB.audit(x, id)); readLines(TRACKS, (x, id) => DB.track(x, id));
@@ -252,19 +253,34 @@ const saveSubs = () => DB.setting('push-subs', SUBS);
 const PUSH_HOSTS = /(^|\.)(fcm\.googleapis\.com|push\.apple\.com|push\.services\.mozilla\.com|notify\.windows\.com|push\.mozilla\.com)$/i;
 const pushHostOk = ep => { try { const u = new URL(ep); return u.protocol === 'https:' && (PUSH_HOSTS.test(u.hostname) || process.env.PUSH_ALLOW_ANY === '1'); } catch (e) { return false; } };
 const userActive = uid => { const u = userById(uid); return !!u && u.active !== false; };
-/* sends to every phone of the given users; resolves one result per phone: { uid, status, error } */
-async function pushTo(userIds, payload) {
-  const out = [];
+/* native iPhone and Android app: one device token per phone (Apple APNs / Google FCM). Senders are in nativepush.js and are set up with files in the data folder. */
+const NP = require('./nativepush');
+const NPC = NP.config(DATA);
+let DEVS = readJson(path.join(DATA, 'push-devices.json'), {});
+const saveDevs = () => DB.setting('push-devices', DEVS);
+const devTokenOk = (pl, t) => typeof t === 'string' && (pl === 'ios' ? /^[0-9a-fA-F]{64,200}$/.test(t) : pl === 'android' ? /^[\w:\-.]{60,4096}$/.test(t) : false);
+const devCount = uid => (SUBS[uid] || []).length + (DEVS[uid] || []).length;
+/* sends to every phone of the given users (web push and the native app); resolves one result per phone: { uid, status, error, via } */
+async function pushTo(userIds, payload, opt) {
+  const out = []; opt = opt || {};
   for (const uid of userIds) {
-    const list = SUBS[uid] || []; if (!list.length) continue;
-    if (!userActive(uid)) { delete SUBS[uid]; saveSubs(); continue; }
+    const list = opt.nativeOnly ? [] : (SUBS[uid] || []), dl = DEVS[uid] || [];
+    if (!list.length && !dl.length) continue;
+    if (!userActive(uid)) { delete SUBS[uid]; delete DEVS[uid]; saveSubs(); saveDevs(); continue; }
     const keep = [];
     for (const sub of list) {
       const r = await WP.send(sub, payload, VAPID, process.env.PUSH_CONTACT || 'mailto:admin@localhost');
-      out.push({ uid, status: r.status, error: r.error || '' });
+      out.push({ uid, status: r.status, error: r.error || '', via: 'web' });
       if (r.status === 404 || r.status === 410) continue; keep.push(sub);
     }
-    if (keep.length !== list.length) { SUBS[uid] = keep; saveSubs(); }
+    if (!opt.nativeOnly && keep.length !== list.length) { SUBS[uid] = keep; saveSubs(); }
+    const dkeep = [];
+    for (const dev of dl) {
+      const r = await NP.send(NPC, dev, payload);
+      out.push({ uid, status: r.status, error: r.error || '', via: dev.platform });
+      if (r.gone) continue; dkeep.push(dev);
+    }
+    if (dkeep.length !== dl.length) { DEVS[uid] = dkeep; saveDevs(); }
   }
   return out;
 }
@@ -305,13 +321,13 @@ const KIND_PREFIX = { rescheduled: 'Rescheduled: ', urgent: 'URGENT: ', removed:
 async function nfDeliver(id, by) {
   const n = nfRow(id); if (!n) return null;
   const uids = techUsers(n.tid);
-  const payload = { title: n.title, body: n.body, url: n.job ? '/?job=' + encodeURIComponent(n.job) + '&n=' + id : '/', tag: n.job ? 'job-' + n.job : 'sp-' + id, nid: id, ack: ackToken(id), unread: unreadFor(n.tid), kind: n.kind, urgent: n.pri === 'urgent' };
+  const payload = { title: n.title, body: n.body, url: n.job ? '/?job=' + encodeURIComponent(n.job) + '&n=' + id : '/', tag: n.job ? 'job-' + n.job : 'sp-' + id, nid: id, ack: ackToken(id), unread: unreadFor(n.tid), kind: n.kind, urgent: n.pri === 'urgent', job: n.job || '' };
   const res = uids.length ? await pushTo(uids, payload) : [];
   const ok = res.filter(r => r.status >= 200 && r.status < 300).length, bad = res.filter(r => !(r.status >= 200 && r.status < 300));
   const errs = (n.errors || []).slice(-8);
   if (!uids.length) errs.push({ at: Date.now(), msg: 'This technician has no active login' });
   else if (!res.length) errs.push({ at: Date.now(), msg: 'No phone has alerts turned on for this technician' });
-  bad.forEach(r => errs.push({ at: Date.now(), msg: 'The phone service refused it (' + (r.status || r.error || 'no answer') + ')' }));
+  bad.forEach(r => errs.push({ at: Date.now(), msg: (r.via === 'ios' ? 'Apple refused it (' : r.via === 'android' ? 'Google refused it (' : 'The phone service refused it (') + (r.error || r.status || 'no answer') + ')' }));
   const patch = { attempts: (n.attempts || 0) + 1, lastTryAt: Date.now(), devices: res.length, okN: ok, errors: errs.slice(-8) };
   if (ok) { patch.sentAt = n.sentAt || Date.now(); if ((RANK[n.status] || 0) < RANK.sent) patch.status = 'sent'; }
   else if (!n.status || n.status === 'failed') patch.status = 'failed';
@@ -362,7 +378,23 @@ async function nfEscalate() {
     log('Job', n.job, 'not accepted after', NOTIF_MIN, 'minutes; admins told');
   }
 }
-nfRestore(); setInterval(() => nfEscalate().catch(() => {}), +process.env.NOTIF_TICK_MS || 20000).unref();
+/* the native app rings again every minute until the job is accepted (up to NF_REPEAT_MAX times); web push is not repeated */
+const NF_REPEAT_MS = +process.env.NOTIF_REPEAT_MS || 60000, NF_REPEAT_MAX = process.env.NOTIF_REPEAT_MAX != null ? +process.env.NOTIF_REPEAT_MAX : 10;
+async function nfRepeat() {
+  if (!NF_REPEAT_MAX) return;
+  for (const id of [...openNf]) {
+    const n = nfRow(id); if (!n || n.acceptedAt || n.closedAt || n.escalatedAt) continue;
+    const k = (n.repeats || 0) + 1; if (k > NF_REPEAT_MAX || Date.now() < n.at + k * NF_REPEAT_MS) continue;
+    const jt = (items.get(P('tickets', '', n.job)) || {}).d;
+    if (!visibleJob(jt) || jt.tech !== n.tid) continue;
+    const uids = techUsers(n.tid).filter(u => (DEVS[u] || []).length); if (!uids.length) { nfSet(id, { repeats: k }); continue; }
+    nfSet(id, { repeats: k, lastRepeatAt: Date.now() });
+    const payload = { title: n.title, body: n.body, url: '/?job=' + encodeURIComponent(n.job) + '&n=' + id, tag: 'job-' + n.job, nid: id, ack: ackToken(id), unread: unreadFor(n.tid), kind: n.kind, job: n.job, repeat: k };
+    const res = await pushTo(uids, payload, { nativeOnly: true });
+    nfLog({ ev: 'repeat', id, job: n.job, tid: n.tid, repeat: k, devices: res.length, ok: res.filter(r => r.status >= 200 && r.status < 300).length, errors: res.filter(r => !(r.status >= 200 && r.status < 300)).map(r => r.status || r.error) });
+  }
+}
+nfRestore(); setInterval(() => nfRepeat().catch(() => {}).then(() => nfEscalate()).catch(() => {}), +process.env.NOTIF_TICK_MS || 20000).unref();
 /* ---- who changed what: every accepted change is written to <data>/audit/<month>.jsonl (values of short fields are kept so a change can be traced) ---- */
 const AUDIT = path.join(DATA, 'audit');
 const SKIP_AUDIT = new Set(['notifs', 'nums']);
@@ -693,12 +725,13 @@ async function route(req, res, url, body) {
     } catch (e) { log('Document reading error:', e && e.name); return json(502, { error: 'The reading service did not answer', code: 'upstream_error' }); }
   }
   if (p === '/api/push/unsubscribe' && m === 'POST') {
-    const ep = String((body || {}).endpoint || ''); let n = 0;
+    const ep = String((body || {}).endpoint || ''), dt = String((body || {}).token || ''); let n = 0;
+    if (dt) for (const uid of Object.keys(DEVS)) { const k = (DEVS[uid] || []).filter(x => x.token !== dt); if (k.length !== (DEVS[uid] || []).length) { DEVS[uid] = k; n++; saveDevs(); } }
     for (const uid of Object.keys(SUBS)) { const k = (SUBS[uid] || []).filter(x => x.endpoint !== ep); if (k.length !== (SUBS[uid] || []).length) { SUBS[uid] = k; n++; } }
     if (n) { saveSubs(); await saved(); } log('Phone alerts turned off for', user.username); return json(200, { ok: true });
   }
   if (p === '/api/notif/ack' && m === 'POST') {
-    const b = body || {}, ev = b.ev === 'accepted' ? 'accepted' : 'seen';
+    const b = body || {}, ev = b.ev === 'accepted' ? 'accepted' : b.ev === 'delivered' ? 'delivered' : 'seen';
     const mine = nfAll().filter(n => n.tid === user.techId && (b.id ? n.id === b.id : n.job === String(b.job || '')) && n.kind !== 'test' && !n.closedAt).sort((x, y) => y.at - x.at);
     const n = mine.find(x => NEEDS_ACCEPT.has(x.kind)) || mine[0]; if (!n) return json(200, { ok: true, none: true });
     nfBump(n.id, ev, ev + 'At'); nfLog({ ev, id: n.id, by: user.username }); await saved(); return json(200, { ok: true, id: n.id });
@@ -707,8 +740,8 @@ async function route(req, res, url, body) {
     if (user.role !== 'admin' && user.role !== 'limited') return fail(403, 'Not allowed');
     const lim = Math.min(1000, +url.searchParams.get('limit') || 300);
     const list = nfAll().sort((a, b) => b.at - a.at).slice(0, lim);
-    const devices = {}; for (const u of userRows()) if (u.role === 'technician' && u.techId && u.active !== false) devices[u.techId] = (devices[u.techId] || 0) + ((SUBS[u.id] || []).length);
-    return json(200, { list, devices, minutes: NOTIF_MIN });
+    const devices = {}; for (const u of userRows()) if (u.role === 'technician' && u.techId && u.active !== false) devices[u.techId] = (devices[u.techId] || 0) + devCount(u.id);
+    return json(200, { list, devices, minutes: NOTIF_MIN, native: { apns: !!NPC.apns, fcm: !!NPC.fcm, repeatEveryMs: NF_REPEAT_MS, repeatMax: NF_REPEAT_MAX } });
   }
   if (p === '/api/notif/resend' && m === 'POST') {
     if (user.role !== 'admin' && user.role !== 'limited') return fail(403, 'Not allowed');
@@ -721,6 +754,14 @@ async function route(req, res, url, body) {
     const tid = user.role === 'technician' ? user.techId : String((body || {}).techId || ''); if (!tid) return fail(400, 'Choose a technician');
     const id = await nfCreate({ kind: 'test', job: '', tid, title: KIND_TITLE.test, body: 'If you can hear and see this, job alerts work on this phone.', by: user.username });
     await saved(); return json(200, { ok: true, n: nfRow(id) });
+  }
+  if (p === '/api/push/device' && m === 'POST') {
+    const b = body || {}, pl = b.platform === 'ios' || b.platform === 'android' ? b.platform : '';
+    if (!pl || !devTokenOk(pl, b.token)) return fail(400, 'Bad device');
+    for (const uid of Object.keys(DEVS)) if (uid !== user.id) DEVS[uid] = (DEVS[uid] || []).filter(x => x.token !== b.token);
+    const list = (DEVS[user.id] || []).filter(x => x.token !== b.token);
+    list.push({ platform: pl, token: b.token, app: String(b.app || '').slice(0, 40), at: Date.now() });
+    DEVS[user.id] = list.slice(-5); saveDevs(); await saved(); nfLog({ ev: 'device', by: user.username, platform: pl }); return json(200, { ok: true });
   }
   if (p === '/api/push/key' && m === 'GET') return json(200, { key: VAPID.pub });
   if (p === '/api/push/subscribe' && m === 'POST') {
