@@ -57,6 +57,7 @@ const readToken = t => { if (!t || typeof t !== 'string') return null; const [p,
 /* a "row" lives at doc|key|id and has fields; a "val" lives at doc|key and is one value */
 const items = new Map();   // path -> { t:'row'|'val', d: data, r: revision created, m: revision last changed }
 let rev = 0;
+let usersVer = 0, unIdx = null, unBuilt = -1; /* a username index, so signing in stays fast with very many users */
 let changes = [];          // recent changes, oldest first
 const snapFile = path.join(DATA, 'state.json');
 const logFile = path.join(DATA, 'changes.log');
@@ -65,7 +66,7 @@ let sinceTrim = 0;
 /* records from before MongoDB, read once by importFiles() */
 function loadFiles() {
   const s = readJson(snapFile, null);
-  if (s) { rev = s.rev; for (const [k, v] of s.items) items.set(k, v); }
+  if (s) { rev = s.rev; for (const [k, v] of s.items) items.set(k, v); usersVer++; }
   if (fs.existsSync(logFile)) {
     for (const line of fs.readFileSync(logFile, 'utf8').split('\n')) {
       if (!line.trim()) continue;
@@ -80,7 +81,7 @@ async function load() {
   DB = await require('./store-mongo')({ url: process.env.MONGODB_URL, dbName: process.env.MONGODB_DB, log, sep: SEP, onFatal: m => { log(m); process.exit(1); } });
   const s = await DB.load();
   if (!s) return importFiles();
-  rev = s.rev; for (const [k, v] of s.items) items.set(k, v);
+  rev = s.rev; for (const [k, v] of s.items) items.set(k, v); usersVer++;
   for (const c of s.replay) {
     const p = P(c.doc, c.key, c.id), it = items.get(p);
     if (!it || it.m < c.rev) applyChange(c, true);
@@ -136,6 +137,7 @@ const P = (doc, key, id) => id == null ? doc + SEP + key : doc + SEP + key + SEP
 
 /* apply one change to the data. c = { rev, op, doc, key, id?, set?, unset?, v?, max? } */
 function applyChange(c, replay) {
+  if (c.doc === 'USERS') usersVer++;
   const p = P(c.doc, c.key, c.id);
   if (c.op === 'row') {
     let it = items.get(p);
@@ -165,8 +167,12 @@ const hashPw = (pw, salt) => crypto.scryptSync(String(pw), salt, 32).toString('h
 function setPassword(id, pw) { const salt = crypto.randomBytes(16).toString('hex'); AUTH.users[id] = { salt, hash: hashPw(pw, salt), at: Date.now() }; DB.auth(id, AUTH.users[id]); }
 function checkPassword(id, pw) { const a = AUTH.users[id]; if (!a) return false; const h = Buffer.from(hashPw(pw, a.salt), 'hex'), g = Buffer.from(a.hash, 'hex'); return h.length === g.length && crypto.timingSafeEqual(h, g); }
 const userRows = () => { const out = []; for (const [p, it] of items) if (it.t === 'row' && p.startsWith('USERS' + SEP)) { const [, , id] = p.split(SEP); out.push(Object.assign({ id }, it.d)); } return out; };
+/* a bulk-made account has no stored password yet: the employee code is the one-time first-sign-in password, compared directly (no slow hashing for thousands of accounts) */
+const sha = v => crypto.createHash('sha256').update(String(v)).digest();
+const checkTemp = (u, pw) => !!(u && u.mustChange && u.emp && !AUTH.users[u.id] && crypto.timingSafeEqual(sha(pw), sha(u.emp)));
+const idByUsername = un => { if (!unIdx || unBuilt !== usersVer) { unIdx = new Map(); for (const [p, it] of items) if (it.t === 'row' && p.startsWith('USERS' + SEP)) { const k = String(it.d.username || '').toLowerCase(); if (!unIdx.has(k)) unIdx.set(k, p.split(SEP)[2]); } unBuilt = usersVer; } return unIdx.get(un); };
 const userById = id => { const it = items.get(P('USERS', '', id)); return it ? Object.assign({ id }, it.d) : null; };
-const publicUser = u => ({ id: u.id, name: u.name, username: u.username, role: u.role, techId: u.techId || null, perms: u.perms || [], active: u.active !== false });
+const publicUser = u => ({ id: u.id, name: u.name, username: u.username, role: u.role, techId: u.techId || null, perms: u.perms || [], active: u.active !== false, mustChange: !!u.mustChange });
 const tokenUser = req => {
   const h = req.headers.authorization || '', q = new URL(req.url, 'http://x').searchParams.get('token');
   const t = readToken(h.startsWith('Bearer ') ? h.slice(7) : q); if (!t) return null;
@@ -357,6 +363,7 @@ function ruleBreak(user, c, ex) {
  * A record deleted on any screen is kept for TRASH_DAYS days in the hidden document TRASH. It is never sent to screens or phones.
  * Restoring writes it back as a normal new record, so every screen receives it like any other change. */
 const TRASH_DOCS = new Set(['MX', 'customers', 'assets', 'contracts', 'tickets', 'invoices', 'suppliers', 'techs', 'parts', 'machineParts', 'emps', 'FLEET', 'pyRuns', 'expenses', 'exRec', 'prs', 'pos', 'stockReqs', 'svcItems', 'bankTx', 'pm', 'PJ', 'QT', 'SO', 'CPO', 'ERP', 'AC', 'TEAM', 'PC', 'CO', 'VIO', 'INT', 'DSW', 'HELP', 'VCHK', 'DLOG']);
+const TEMP_DAYS = +process.env.TEMP_PASSWORD_DAYS || 14;
 const TRASH_DAYS = +process.env.TRASH_DAYS || 30, TRASH_MAX = 3000, DAY_MS = 86400000;
 const trashLabel = d => { for (const f of ['name', 'nameAr', 'ar', 'title', 'subject', 'desc', 'description', 'number', 'no', 'num', 'code', 'sku', 'plate', 'id']) { const v = d && d[f]; if (typeof v === 'string' && v.trim()) return v.trim().slice(0, 80); if (typeof v === 'number') return String(v); } return ''; };
 function trashPut(user, entry, ex) {
@@ -397,9 +404,10 @@ async function route(req, res, url, body) {
     const ip = clientIp(req) + '|' + String((body || {}).username || '').toLowerCase(), t = loginTries.get(ip) || { n: 0, at: 0 };
     if (t.n >= 8 && Date.now() - t.at < 60000) return fail(429, 'Too many tries. Wait a minute.');
     const b = body || {}, un = String(b.username || '').trim().toLowerCase();
-    const u = userRows().find(x => String(x.username || '').toLowerCase() === un);
-    if (!u || !checkPassword(u.id, b.password || '')) { loginTries.set(ip, { n: t.n + 1, at: Date.now() }); log('Failed sign-in for', un, 'from', clientIp(req)); return fail(401, 'Wrong username or password.'); }
+    const uid = idByUsername(un), u = uid ? userById(uid) : null;
+    if (!u || !(checkPassword(u.id, b.password || '') || checkTemp(u, b.password || ''))) { loginTries.set(ip, { n: t.n + 1, at: Date.now() }); log('Failed sign-in for', un, 'from', clientIp(req)); return fail(401, 'Wrong username or password.'); }
     if (u.active === false) return fail(403, 'This account is disabled. Ask an admin.');
+    if (u.mustChange && u.tempAt && Date.now() - u.tempAt > TEMP_DAYS * 86400000) return fail(403, 'The first-sign-in password has expired. Ask an admin to issue a new one.');
     loginTries.delete(ip); log('Sign-in', u.username, 'from', clientIp(req));
     return json(200, { token: makeToken(u), user: publicUser(u) });
   }
@@ -421,6 +429,7 @@ async function route(req, res, url, body) {
   const user = tokenUser(req);
   if (!user) return fail(401, 'Please sign in again.');
   const who = publicUser(user);
+  if (user.mustChange && p !== '/api/password' && p !== '/api/me') return fail(403, 'Set your own password first.');
 
   if (p === '/api/connectors' && m === 'GET') { if (user.role !== 'admin') return fail(403, 'Admin only'); return json(200, { portals: CONN.status() }); }
   if (p.startsWith('/api/connectors/') && p.endsWith('/session') && m === 'POST') {
@@ -740,16 +749,49 @@ async function route(req, res, url, body) {
 
   if (p === '/api/password' && m === 'POST') {
     const b = body || {};
-    if (!checkPassword(user.id, b.current || '')) return fail(400, 'Current password is wrong');
+    if (!checkPassword(user.id, b.current || '') && !checkTemp(user, b.current || '')) return fail(400, 'Current password is wrong');
     if (String(b.password || '').length < 8) return fail(400, 'Use at least 8 characters');
-    setPassword(user.id, b.password); await saved(); log('Password changed by', user.username); return json(200, { ok: true, token: makeToken(user) });
+    setPassword(user.id, b.password);
+    if (user.mustChange) { rev++; const c = { rev, op: 'row', doc: 'USERS', key: '', id: user.id, set: { mustChange: false }, unset: ['tempAt'] }; applyChange(c); record(c); announce(); }
+    await saved(); log('Password changed by', user.username); return json(200, { ok: true, token: makeToken(user) });
   }
   if (p === '/api/users/password' && m === 'POST') {
     if (user.role !== 'admin') return fail(403, 'Only an admin can do this.');
     const b = body || {};
     if (!userById(b.id)) return fail(404, 'No such user');
-    if (String(b.password || '').length < 8) return fail(400, 'Use at least 8 characters');
-    setPassword(b.id, b.password); await saved(); log('Password reset for', b.id, 'by', user.username); return json(200, { ok: true });
+    if (String(b.password || '').length < (b.temp ? 3 : 8)) return fail(400, 'Use at least 8 characters');
+    setPassword(b.id, b.password);
+    if (b.temp) { rev++; const c = { rev, op: 'row', doc: 'USERS', key: '', id: b.id, set: { mustChange: true, tempAt: Date.now() }, unset: [] }; applyChange(c); record(c); announce(); } await saved(); log('Password reset for', b.id, 'by', user.username); return json(200, { ok: true });
+  }
+  /* several accounts at once. Each one gets a first-sign-in password (the employee code) that must be changed at the first sign-in. Nothing existing is changed: a username that is taken is refused. */
+  if (p === '/api/users/bulk' && m === 'POST') {
+    if (user.role !== 'admin') return fail(403, 'Only an admin can do this.');
+    const b = body || {}, rows = Array.isArray(b.rows) ? b.rows : null;
+    if (!rows || !rows.length || rows.length > 5000) return fail(400, 'Send between 1 and 5000 rows at a time.');
+    const clean = v => String(v == null ? '' : v).trim(), seen = new Set(), techUsed = new Set(), errors = [], made = [];
+    for (const [pp, it] of items) if (it.t === 'row' && pp.startsWith('USERS' + SEP) && it.d.role === 'technician' && it.d.techId) techUsed.add(it.d.techId);
+    const good = [];
+    rows.forEach((r, i) => {
+      r = r || {}; const n = r.row || i + 1, name = clean(r.name).slice(0, 120), un = clean(r.username), role = clean(r.role), code = clean(r.emp).slice(0, 64), techId = clean(r.techId);
+      const bad = m2 => errors.push({ row: n, username: un, msg: m2 });
+      if (!name) return bad('Name is empty');
+      if (!/^[a-z0-9._-]{3,30}$/i.test(un)) return bad('Username must be 3 to 30 letters, numbers, dot, dash or underscore');
+      if (!['admin', 'limited', 'technician'].includes(role)) return bad('Role must be admin, limited or technician');
+      if (!code) return bad('Employee code is empty');
+      const k = un.toLowerCase(); if (seen.has(k)) return bad('The username appears twice in this file'); if (idByUsername(k)) return bad('That username is already taken');
+      if (role === 'technician') { if (!techId) return bad('No technician profile for this employee'); if (techUsed.has(techId)) return bad('That technician already has an account'); }
+      seen.add(k); if (role === 'technician') techUsed.add(techId);
+      good.push({ name, un, role, code, techId, perms: Array.isArray(r.perms) ? r.perms.filter(x => typeof x === 'string').slice(0, 60) : [], row: n });
+    });
+    if (b.dry) return json(200, { ok: true, dry: true, valid: good.length, errors });
+    for (const g of good) {
+      const id = 'u' + Date.now().toString(36) + crypto.randomBytes(3).toString('hex');
+      rev++; const c = { rev, op: 'row', doc: 'USERS', key: '', id, set: { name: g.name, username: g.un, role: g.role, techId: g.role === 'technician' ? g.techId : null, perms: g.role === 'limited' ? g.perms : [], active: true, emp: g.code, mustChange: true, tempAt: Date.now(), jobScope: 'all', jobs: [], can: { create: true, assign: true, buy: true } }, unset: [] };
+      applyChange(c); record(c); auditWrite(user, c, null); made.push({ row: g.row, id, username: g.un });
+    }
+    if (made.length) { await saved(); announce(); }
+    log('Bulk users by', user.username + ':', made.length, 'created,', errors.length, 'refused');
+    return json(200, { ok: true, created: made.length, made, errors });
   }
   if (p === '/api/export' && m === 'GET') {
     if (user.role !== 'admin') return fail(403, 'Only an admin can do this.');
