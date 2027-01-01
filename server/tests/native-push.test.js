@@ -57,7 +57,7 @@ const { TMP, WEBS, start, api, ready, stop, ok, sleep, finish } = H;
   await new Promise(r => gs.listen(0, '127.0.0.1', r));
   const AP = as.address().port, GP = gs.address().port;
 
-  const env = { DEMO_USERS: '1', PUSH_ALLOW_ANY: '1', NODE_TLS_REJECT_UNAUTHORIZED: '0', APNS_URL: 'https://127.0.0.1:' + AP, FCM_URL: 'https://127.0.0.1:' + GP, FCM_TOKEN_URL: 'https://127.0.0.1:' + GP + '/token', NOTIF_ESCALATE_MIN: '0.2', NOTIF_TICK_MS: '200', NOTIF_REPEAT_MS: '800', NOTIF_REPEAT_MAX: '3' };
+  const env = { DEMO_USERS: '1', PUSH_ALLOW_ANY: '1', PUSH_CONTACT: 'mailto:ops@example.com', NODE_TLS_REJECT_UNAUTHORIZED: '0', APNS_URL: 'https://127.0.0.1:' + AP, FCM_URL: 'https://127.0.0.1:' + GP, FCM_TOKEN_URL: 'https://127.0.0.1:' + GP + '/token', NOTIF_ESCALATE_MIN: '0.2', NOTIF_TICK_MS: '200', NOTIF_REPEAT_MS: '800', NOTIF_REPEAT_MAX: '3' };
   const s = start(WEBS[0], env); await ready(s);
   const login = async (u, p) => (await api(s, '/api/login', { username: u, password: p })).token;
   const adm = await login('admin', 'Test#Admin2026'), ahmed = await login('ahmed', 'Tech@123'), faisal = await login('faisal', 'Tech@123'), khalid = await login('khalid', 'Tech@123');

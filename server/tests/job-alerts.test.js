@@ -39,7 +39,7 @@ function decrypt(ph, body) {
   });
   await new Promise(r => push.listen(0, '127.0.0.1', r)); const PP = push.address().port;
 
-  const s = start(WEBS[0], { DEMO_USERS: '1', PUSH_ALLOW_ANY: '1', NODE_TLS_REJECT_UNAUTHORIZED: '0', NOTIF_ESCALATE_MIN: '0.04', NOTIF_TICK_MS: '500' }); await ready(s);
+  const s = start(WEBS[0], { DEMO_USERS: '1', PUSH_ALLOW_ANY: '1', PUSH_CONTACT: 'mailto:ops@example.com', NODE_TLS_REJECT_UNAUTHORIZED: '0', NOTIF_ESCALATE_MIN: '0.04', NOTIF_TICK_MS: '500' }); await ready(s);
   const login = async (u, p) => (await api(s, '/api/login', { username: u, password: p })).token;
   const adm = await login('admin', 'Test#Admin2026'), ahmed = await login('ahmed', 'Tech@123'), faisal = await login('faisal', 'Tech@123'), omar = await login('omar', 'Tech@123'), khalid = await login('khalid', 'Tech@123');
   const sub = (t, ph) => api(s, '/api/push/subscribe', { sub: { endpoint: 'https://127.0.0.1:' + PP + '/' + ph.name, keys: { p256dh: ph.pub, auth: ph.authB } } }, t);

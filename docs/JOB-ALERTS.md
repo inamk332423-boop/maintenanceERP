@@ -61,3 +61,13 @@ The Expo project in `technician-app/` and the Capacitor Android app in `mobile/`
 * **iPhone:** a normal push is silent on the ring/silent switch and in Focus. **Time Sensitive** notifications can break through a Focus but not the silent switch. **Critical Alerts** break through both and play at full volume, but Apple grants that entitlement only after a request and review, usually for health, safety and emergency apps. A maintenance dispatch app may be refused. Apply at developer.apple.com (Critical Alerts entitlement); plan the app to work without it (Time Sensitive plus repeats).
 * **Android:** an alarm-importance channel and full-screen intent ring even when the phone is on silent in most phones; Do Not Disturb still blocks them unless the technician allows the app as an exception ("Priority only" list, or "Alarms").
 * Nothing can make a powered-off or offline phone ring; the alert is delivered when it returns.
+
+## "The phone service refused it (403)": what was wrong and what the server does now
+Apple's push service answers 403 when the signed header is not acceptable. Three causes, all handled:
+1. **Invalid contact ("sub").** The old default was `mailto:admin@localhost`, which Apple refuses. The server now sends `PUSH_CONTACT` if it is a valid `mailto:name@domain.tld` or `https://host`; otherwise the public web address the signed-in phones loaded the app from (kept in `push-host.txt`). If neither exists it does not send and says so: "Not sent: the server has no valid contact address for the push services; set PUSH_CONTACT=mailto:you@yourdomain.com". **Set `PUSH_CONTACT` in the server environment.**
+2. **Phone subscribed with another key.** The phone now compares its subscription with the server key each time the app opens and subscribes again if they differ. The server keeps which key each phone used; a phone on an older key is not sent to and is told "turn notifications on again". If `vapid.json` is ever replaced, every phone must open the app once.
+3. **Header itself.** Audience is the push service origin, expiry is 12 hours, the signature is ES256 made with the same key pair that the phone subscribed with. The new check verifies all of this for every subscribed phone.
+
+The push service's own reason text is now saved (`notifications.jsonl`, event `push-refused`, with host, status, body, contact and key ID) and shown in Job alerts: `The phone service refused it (403: {...})`.
+**Job alerts > Check the alert setup** (admin) shows the key ID, the contact in use, phones on an older key, and the last refusal.
+Delivery with sound on a locked iPhone and Android can only be proven on real phones (`docs/STAGING-TEST-SHEET.md`, job alerts section).

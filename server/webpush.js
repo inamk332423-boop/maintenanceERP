@@ -40,10 +40,32 @@ function send(sub, payload, vapid, subject) {
       const body = encrypt(JSON.stringify(payload), sub.keys.p256dh, sub.keys.auth), u = new URL(sub.endpoint);
       const req = https.request({ method: 'POST', hostname: u.hostname, port: u.port || 443, path: u.pathname + u.search, timeout: 15000, headers: {
         Authorization: vapidHeader(vapid, sub.endpoint, subject), 'Content-Encoding': 'aes128gcm', 'Content-Type': 'application/octet-stream', 'Content-Length': body.length, TTL: '86400', Urgency: 'high' } },
-        res => { res.resume(); res.on('end', () => resolve({ status: res.statusCode })); });
+        res => { const ch = []; let n = 0; res.on('data', d => { if (n < 2000) { ch.push(d); n += d.length; } }); res.on('end', () => resolve({ status: res.statusCode, body: Buffer.concat(ch).toString('utf8').slice(0, 500), retryAfter: res.headers['retry-after'] || '' })); });
       req.on('error', e => resolve({ status: 0, error: e.message })); req.on('timeout', () => { req.destroy(); resolve({ status: 0, error: 'timeout' }); });
       req.end(body);
     } catch (e) { resolve({ status: 0, error: e.message }); }
   });
 }
-module.exports = { newVapid, vapidHeader, encrypt, send };
+/* a valid contact for the push service: https://host or mailto:name@domain.tld (Apple refuses anything else, for example mailto:admin@localhost, with 403) */
+function subjectOk(s) {
+  s = String(s || '');
+  if (/^https:\/\/[a-z0-9.-]+\.[a-z]{2,}(:\d+)?(\/\S*)?$/i.test(s)) return true;
+  return /^mailto:[^\s@]+@[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z]{2,}$/i.test(s);
+}
+/* checks a header the way a push service does: three parts, ES256 signature made by the key that is sent in k=, audience, expiry, subject */
+function checkHeader(h, vapid, endpoint) {
+  const out = { ok: false, problems: [] };
+  try {
+    const m = /^vapid t=([\w-]+)\.([\w-]+)\.([\w-]+), k=([\w-]+)$/.exec(h); if (!m) { out.problems.push('header format'); return out; }
+    const body = JSON.parse(unb64u(m[2]).toString()), now = Math.floor(Date.now() / 1000);
+    if (m[4] !== vapid.pub) out.problems.push('k is not the server public key');
+    if (body.aud !== new URL(endpoint).origin) out.problems.push('audience is not the push service origin');
+    if (!(body.exp > now && body.exp - now <= 24 * 3600)) out.problems.push('expiry is not within the next 24 hours');
+    if (!subjectOk(body.sub)) out.problems.push('sub is not a valid https: or mailto: contact');
+    const pub = unb64u(vapid.pub), key = crypto.createPublicKey({ key: { kty: 'EC', crv: 'P-256', x: b64u(pub.subarray(1, 33)), y: b64u(pub.subarray(33, 65)) }, format: 'jwk' });
+    if (!crypto.verify('sha256', Buffer.from(m[1] + '.' + m[2]), { key, dsaEncoding: 'ieee-p1363' }, unb64u(m[3]))) out.problems.push('signature does not match the public key');
+    out.aud = body.aud; out.exp = body.exp; out.sub = body.sub; out.ok = !out.problems.length;
+  } catch (e) { out.problems.push('unreadable: ' + e.message); }
+  return out;
+}
+module.exports = { newVapid, vapidHeader, encrypt, send, subjectOk, checkHeader };

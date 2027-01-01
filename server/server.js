@@ -243,6 +243,13 @@ function trackWrite(pt) {
 /* MongoDB drops position history after 120 days (see store-mongo.js) */
 /* ---- phone alerts (web push) ---- */
 const WP = require('./webpush');
+/* the contact sent to the push services (the VAPID "sub"): PUSH_CONTACT when it is valid, else this server's own public web address */
+const hostFile = path.join(DATA, 'push-host.txt');
+let SEEN_HOST = ''; try { SEEN_HOST = fs.readFileSync(hostFile, 'utf8').trim(); } catch (e) {}
+const noteHost = req => { let og = ''; try { og = req.headers.origin ? new URL(req.headers.origin).hostname : ''; } catch (e) {} const h = (og || String(req.headers['x-forwarded-host'] || req.headers.host || '').split(',')[0].trim()).toLowerCase(); if (/^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(h) && !/^\d+(\.\d+){3}$/.test(h) && !/\.(local|localhost|internal|lan)$/.test(h) && h !== SEEN_HOST) { SEEN_HOST = h; try { fs.writeFileSync(hostFile, h); } catch (e) {} } };
+/* only a signed-in person's request may set it (the address their phone loaded the app from) */
+const vapidSubject = () => { const c = process.env.PUSH_CONTACT; if (c && WP.subjectOk(c)) return c; const u = process.env.PUBLIC_URL; if (u && WP.subjectOk(u)) return u.replace(/\/$/, ''); return SEEN_HOST ? 'https://' + SEEN_HOST : ''; };
+const vapidFp = () => crypto.createHash('sha256').update(VAPID.pub).digest('hex').slice(0, 12);
 const vapidFile = path.join(DATA, 'vapid.json');
 let VAPID = readJson(vapidFile, null);
 if (!VAPID) { VAPID = WP.newVapid(); fs.writeFileSync(vapidFile, JSON.stringify(VAPID), { mode: 0o600 }); }
@@ -269,8 +276,18 @@ async function pushTo(userIds, payload, opt) {
     if (!userActive(uid)) { delete SUBS[uid]; delete DEVS[uid]; saveSubs(); saveDevs(); continue; }
     const keep = [];
     for (const sub of list) {
-      const r = await WP.send(sub, payload, VAPID, process.env.PUSH_CONTACT || 'mailto:admin@localhost');
-      out.push({ uid, status: r.status, error: r.error || '', via: 'web' });
+      const subject = vapidSubject();
+      if (!subject) { out.push({ uid, status: 0, error: 'the server has no valid contact address for the push services; set PUSH_CONTACT=mailto:you@yourdomain.com', via: 'web', own: true }); keep.push(sub); continue; }
+      if (sub.k && sub.k !== VAPID.pub) { out.push({ uid, status: 0, error: 'this phone subscribed with an older key; it must turn notifications on again', via: 'web', own: true }); keep.push(sub); continue; }
+      const r = await WP.send(sub, payload, VAPID, subject);
+      let why = r.error || '';
+      if (r.status >= 400) {
+        const host = (() => { try { return new URL(sub.endpoint).hostname; } catch (e) { return ''; } })();
+        why = r.status + (r.body ? ': ' + r.body.replace(/\s+/g, ' ').trim().slice(0, 160) : '');
+        nfLog({ ev: 'push-refused', uid, host, status: r.status, body: r.body, retryAfter: r.retryAfter, sub: subject, keyFp: vapidFp(), subKey: sub.k ? sub.k === VAPID.pub : 'unknown' });
+        log('Push refused by', host, r.status, r.body || '', '(contact ' + subject + ', key ' + vapidFp() + ')');
+      }
+      out.push({ uid, status: r.status >= 400 ? 0 : r.status, error: why, via: 'web' });
       if (r.status === 404 || r.status === 410) continue; keep.push(sub);
     }
     if (!opt.nativeOnly && keep.length !== list.length) { SUBS[uid] = keep; saveSubs(); }
@@ -327,7 +344,7 @@ async function nfDeliver(id, by) {
   const errs = (n.errors || []).slice(-8);
   if (!uids.length) errs.push({ at: Date.now(), msg: 'This technician has no active login' });
   else if (!res.length) errs.push({ at: Date.now(), msg: 'No phone has alerts turned on for this technician' });
-  bad.forEach(r => errs.push({ at: Date.now(), msg: (r.via === 'ios' ? 'Apple refused it (' : r.via === 'android' ? 'Google refused it (' : 'The phone service refused it (') + (r.error || r.status || 'no answer') + ')' }));
+  bad.forEach(r => errs.push({ at: Date.now(), msg: r.own ? 'Not sent: ' + r.error : (r.via === 'ios' ? 'Apple refused it (' : r.via === 'android' ? 'Google refused it (' : 'The phone service refused it (') + (r.error || r.status || 'no answer') + ')' }));
   const patch = { attempts: (n.attempts || 0) + 1, lastTryAt: Date.now(), devices: res.length, okN: ok, errors: errs.slice(-8) };
   if (ok) { patch.sentAt = n.sentAt || Date.now(); if (n.status !== 'rejected' && (RANK[n.status] || 0) < RANK.sent) patch.status = 'sent'; }
   else if (!n.status || n.status === 'failed') patch.status = 'failed';
@@ -840,13 +857,25 @@ async function route(req, res, url, body) {
     list.push({ platform: pl, token: b.token, app: String(b.app || '').slice(0, 40), at: Date.now() });
     DEVS[user.id] = list.slice(-5); saveDevs(); await saved(); nfLog({ ev: 'device', by: user.username, platform: pl }); return json(200, { ok: true });
   }
-  if (p === '/api/push/key' && m === 'GET') return json(200, { key: VAPID.pub });
+  if (p === '/api/push/check' && m === 'GET') {
+    if (user.role !== 'admin') return fail(403, 'Admin only');
+    const subject = vapidSubject(), rows = [];
+    for (const [uid, list] of Object.entries(SUBS)) for (const sub of list) {
+      let host = ''; try { host = new URL(sub.endpoint).hostname; } catch (e) {}
+      const chk = subject ? WP.checkHeader(WP.vapidHeader(VAPID, sub.endpoint, subject), VAPID, sub.endpoint) : { ok: false, problems: ['no valid contact'] };
+      rows.push({ user: (userById(uid) || {}).name || uid, host, at: sub.at, sameKey: sub.k ? sub.k === VAPID.pub : null, header: chk.ok ? 'valid' : chk.problems.join('; ') });
+    }
+    let lastRefused = null; try { const L = fs.readFileSync(NOTIF_LOG, 'utf8').trim().split('\n').slice(-400).map(x => JSON.parse(x)).filter(x => x.ev === 'push-refused'); lastRefused = L[L.length - 1] || null; } catch (e) {}
+    return json(200, { keyFp: vapidFp(), subject, subjectOk: !!subject, subjectFrom: process.env.PUSH_CONTACT && WP.subjectOk(process.env.PUSH_CONTACT) ? 'PUSH_CONTACT' : subject ? 'this server\'s web address (set PUSH_CONTACT=mailto:you@yourdomain.com to choose)' : process.env.PUSH_CONTACT ? 'PUSH_CONTACT is set but is not valid (' + process.env.PUSH_CONTACT + ')' : 'none', phones: rows, oldKeyPhones: rows.filter(r => r.sameKey === false).length, lastRefused });
+  }
+  if (p === '/api/push/key' && m === 'GET') return json(200, { key: VAPID.pub, fp: vapidFp() });
   if (p === '/api/push/subscribe' && m === 'POST') {
+    noteHost(req);
     const sub = (body || {}).sub;
     if (!sub || typeof sub.endpoint !== 'string' || !sub.keys || !sub.keys.p256dh || !sub.keys.auth || !pushHostOk(sub.endpoint)) return fail(400, 'Bad subscription');
     for (const uid of Object.keys(SUBS)) if (uid !== user.id) SUBS[uid] = (SUBS[uid] || []).filter(x => x.endpoint !== sub.endpoint);
     const list = (SUBS[user.id] || []).filter(x => x.endpoint !== sub.endpoint);
-    list.push({ endpoint: sub.endpoint, keys: { p256dh: String(sub.keys.p256dh), auth: String(sub.keys.auth) }, at: Date.now() });
+    list.push({ endpoint: sub.endpoint, keys: { p256dh: String(sub.keys.p256dh), auth: String(sub.keys.auth) }, at: Date.now(), k: typeof (body || {}).key === 'string' ? body.key.slice(0, 120) : undefined });
     SUBS[user.id] = list.slice(-5); saveSubs(); await saved(); return json(200, { ok: true });
   }
   if (p === '/api/push/test' && m === 'POST') { if (!user.techId) { pushTo([user.id], { title: 'ServicePro', body: 'Phone alerts are on.', url: '/' }).then(() => json(200, { ok: true })); return; } const id = await nfCreate({ kind: 'test', job: '', tid: user.techId, title: KIND_TITLE.test, body: 'If you can hear and see this, job alerts work on this phone.', by: user.username }); await saved(); return json(200, { ok: true, n: nfRow(id) }); }
