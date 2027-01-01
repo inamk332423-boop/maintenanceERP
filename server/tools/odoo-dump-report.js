@@ -35,12 +35,10 @@ const SPECS = [
 /* tables that are Odoo's own plumbing: not listed in "other tables with data" */
 const NOISE = /^(ir_|res_(users|groups|lang|currency|company|country|config|partner_(category|title|industry)|bank$)|base_|bus_|mail_(tracking|followers|notification|message_subtype|alias|mail|compose|blacklist|thread|activity_type|channel_member|gateway)|web_|auth_|ir$|spreadsheet|digest|iap_|onboarding|calendar_|portal_|phone_|rating_|snailmail|uom_|format_address|report_|sms_|resource_calendar|wizard|account_(account_tag|chart|fiscal|report|tax_repartition|journal_|group|reconcile_model|move_line_|payment_method|account_|incoterms|cash|lock|unreconcile|resequence|move_send)|l10n_|sale_order_(alert|option|cancel)|product_(attribute|template_attribute|tag|public|style|ribbon|document))/;
 
-const args = process.argv.slice(2), outIdx = args.indexOf('--out'), out = outIdx >= 0 ? args[outIdx + 1] : '', arg = args.find((a, i) => !a.startsWith('--') && i !== outIdx + 1);
-if (!arg) { console.error('Usage: node server/tools/odoo-dump-report.js <folder with dump.sql and filestore | dump.sql> [--out report.json]'); process.exit(2); }
-const isDir = fs.existsSync(arg) && fs.statSync(arg).isDirectory(), dump = isDir ? path.join(arg, 'dump.sql') : arg, fsDir = isDir ? path.join(arg, 'filestore') : path.join(path.dirname(arg), 'filestore');
-if (!fs.existsSync(dump)) { console.error('dump.sql not found at ' + dump); process.exit(2); }
-
-(async () => {
+/* resolves { rep, text }; arg is the unzipped backup folder or the dump.sql file */
+async function run(arg) {
+  const isDir = fs.existsSync(arg) && fs.statSync(arg).isDirectory(), dump = isDir ? path.join(arg, 'dump.sql') : arg, fsDir = isDir ? path.join(arg, 'filestore') : path.join(path.dirname(arg), 'filestore');
+  if (!fs.existsSync(dump)) throw new Error('dump.sql not found in ' + arg);
   const wanted = new Set(); SPECS.forEach(s => s[1].forEach(t => wanted.add(t)));
   const counts = SPECS.map(() => ({})), att = { rows: 0, stored: 0, missing: 0, missingList: [], bytes: 0 }, moveTypes = {}, msgTypes = {}, quants = new Map(), internal = new Set(), xTables = {};
   const cols = {};
@@ -80,6 +78,12 @@ if (!fs.existsSync(dump)) { console.error('dump.sql not found at ' + dump); proc
   lines.push('Attachments: ' + att.rows + ' records, ' + att.stored + ' stored as files, ' + att.missing + ' files missing from the filestore folder (' + (fs.existsSync(fsDir) ? fsDir : 'no filestore folder found') + ')');
   lines.push('', 'Other tables that hold data (check none of these is something you need):');
   for (const [t, n] of rep.otherTables.slice(0, 80)) lines.push('  ' + pad(t, 46) + n);
-  console.log(lines.join('\n'));
-  if (out) { fs.writeFileSync(out, JSON.stringify(rep, null, 1)); console.log('\nSaved ' + out); }
-})().catch(e => { console.error(e); process.exit(1); });
+  return { rep, text: lines.join('\n') };
+}
+module.exports = { run, SPECS };
+
+if (require.main === module) {
+  const args = process.argv.slice(2), outIdx = args.indexOf('--out'), out = outIdx >= 0 ? args[outIdx + 1] : '', arg = args.find((a, i) => !a.startsWith('--') && i !== outIdx + 1);
+  if (!arg) { console.error('Usage: node server/tools/odoo-dump-report.js <folder with dump.sql and filestore | dump.sql> [--out report.json]'); process.exit(2); }
+  run(arg).then(r => { console.log(r.text); if (out) { fs.writeFileSync(out, JSON.stringify(r.rep, null, 1)); console.log('\nSaved ' + out); } }).catch(e => { console.error(e.message); process.exit(1); });
+}

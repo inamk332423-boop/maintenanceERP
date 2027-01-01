@@ -12,6 +12,8 @@ module.exports = function (X) {
   const ODIR = path.join(DATA, 'odoo');
   let OSESS = null;          // what the admin uploaded: { files, report, attBuf, attEntries, attNames }
   let OBUSY = false;
+  let BSCAN = null;
+  const backupDirs = () => [...new Set([process.env.ODOO_BACKUP_DIR, path.join(DATA, 'odoo-backup'), '/root/odoo-backup'].filter(Boolean).map(d => path.resolve(d)))];
   const lower1 = s => String(s || '').trim().toLowerCase();
   /* a bill or invoice that Odoo marks Paid or In Payment is not owed any more, even if the export still lists the old amount due */
   const isPaidState = d => /^(in payment|paid)$/i.test(String((d && d.payStatus) || '').trim());
@@ -112,6 +114,17 @@ module.exports = function (X) {
         const f = (body || {}).files; if (!f || typeof f !== 'object') return fail(400, 'No files');
         OSESS = OSESS || {}; OSESS.files = Object.assign(OSESS.files || {}, f); OSESS.report = null;
         return json(200, { ok: true, files: Object.keys(OSESS.files).length, names: Object.keys(OSESS.files).sort() });
+      }
+      /* counts what is inside an unzipped Odoo backup (read only). Only folders meant for it may be read. */
+      if (p === '/api/odoo/backup-scan' && m === 'GET') return json(200, { job: BSCAN ? { state: BSCAN.state, at: BSCAN.at, dir: BSCAN.dir, err: BSCAN.err || '', rep: BSCAN.rep || null } : null, dirs: backupDirs() });
+      if (p === '/api/odoo/backup-scan' && m === 'POST') {
+        if (BSCAN && BSCAN.state === 'running') return json(200, { ok: true, running: true });
+        const want = String((body || {}).dir || '').trim(), dir = want ? path.resolve(want) : backupDirs().find(d => fs.existsSync(path.join(d, 'dump.sql')));
+        if (!dir || !backupDirs().some(b => dir === b || dir.startsWith(b + path.sep))) return fail(400, 'Put the unzipped backup in ' + backupDirs().join(' or ') + ' and try again');
+        if (!fs.existsSync(path.join(dir, 'dump.sql'))) return fail(400, 'dump.sql was not found in ' + dir + '. Unzip the Odoo backup there first.');
+        BSCAN = { state: 'running', at: Date.now(), dir };
+        require('./tools/odoo-dump-report').run(dir).then(r => { BSCAN.state = 'done'; BSCAN.rep = r.rep; BSCAN.done = Date.now(); odooLog({ ev: 'backup-scan', dir, tables: r.rep.tables }); }, e => { BSCAN.state = 'failed'; BSCAN.err = String(e && e.message || e).slice(0, 300); });
+        return json(200, { ok: true, running: true });
       }
       if (p === '/api/odoo/clear' && m === 'POST') { OSESS = null; return json(200, { ok: true }); }
       if (p === '/api/odoo/dryrun' && m === 'POST') {

@@ -80,3 +80,5 @@ mkdir -p /root/odoo-backup && cd /root/odoo-backup && unzip -q /path/to/odoo-bac
 cd /var/www/maintenanceerp && nice node server/tools/odoo-dump-report.js /root/odoo-backup --out /root/odoo-report.json
 ```
 Keep `/root/odoo-backup` outside the app and data folders. Next: the preview and import for the types in section 3, starting with the ones that are new.
+
+**Step 1b (built, tested): the same count inside the app, no typing on the server.** Settings > Data migration > **Check the Odoo backup** > **Count what is in the backup** reads the unzipped backup from `/root/odoo-backup` (or `DATA_DIR/odoo-backup`, or `ODOO_BACKUP_DIR`), admin only, read only, and shows the table on screen. Only those folders can be read. After the one deployment that installs it, the preview and the import are also done in the browser.
