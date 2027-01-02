@@ -155,11 +155,11 @@ function applyChange(c, replay) {
 }
 
 /* ---------- who may write what ---------- */
-const TECH_BLOCK = new Set(['USERS', 'PJ', 'AC', 'CO', 'INT', 'CPO', 'ZREG', 'QT', 'SO', 'pyRuns', 'emps', 'bankTx']);
+const TECH_BLOCK = new Set(['USERS', 'PJ', 'AC', 'CO', 'INT', 'CPO', 'ZREG', 'QT', 'SO', 'pyRuns', 'emps', 'bankTx', 'PAYMENTS']);
 const LIMITED_BLOCK = new Set(['USERS']);
-const READ_BLOCK_TECH = new Set(['PJ', 'AC', 'INT', 'CPO', 'QT', 'SO', 'pyRuns', 'emps', 'bankTx', 'ZREG']);
+const READ_BLOCK_TECH = new Set(['PJ', 'AC', 'INT', 'CPO', 'QT', 'SO', 'pyRuns', 'emps', 'bankTx', 'ZREG', 'PAYMENTS']);
 const canRead = (u, doc, id) => doc === 'TRASH' || doc === 'ODOO' || doc === 'SEQ' || doc === 'NOTIF' || (doc === 'SLDATA' && u.role !== 'admin') ? false : u.role !== 'technician' ? true : doc === 'USERS' ? id === u.id : !READ_BLOCK_TECH.has(doc);
-const canWrite = (u, doc) => doc === 'ODOO' || doc === 'SEQ' || doc === 'NOTIF' ? false : u.role === 'admin' ? true : u.role === 'limited' ? !LIMITED_BLOCK.has(doc) : !TECH_BLOCK.has(doc);
+const canWrite = (u, doc) => doc === 'ODOO' || doc === 'SEQ' || doc === 'NOTIF' ? false : u.role === 'admin' ? true : u.role === 'limited' ? (doc === 'PAYMENTS' ? (u.perms || []).includes('accounts') : !LIMITED_BLOCK.has(doc)) : !TECH_BLOCK.has(doc);
 
 /* ---------- sign-in ---------- */
 const authFile = path.join(DATA, 'auth.json');
@@ -448,10 +448,11 @@ const seqKey = (kind, y) => kind + (SEQ[kind].year ? ':' + y : '');
 function seqUsed(kind, y, noLegacy) {
   /* the highest number of this kind already in the data */
   let max = 0; const take = (re, v) => { const m = re.exec(String(v || '')); if (m) { const k = parseInt(m[1], 10); if (k > max) max = k; } };
-  const sp = SEQ[kind], invPre = 'invoices' + SEP + SEP, qtPre = 'QT' + SEP + 'list' + SEP, soPre = 'SO' + SEP + 'list' + SEP;
+  const sp = SEQ[kind], payPre = 'PAYMENTS' + SEP + SEP, invPre = 'invoices' + SEP + SEP, qtPre = 'QT' + SEP + 'list' + SEP, soPre = 'SO' + SEP + 'list' + SEP;
   const reRC = new RegExp('^RC' + y + '-(\\d+)$'), rePAY = /^PAY-(\d+)$/, reQT = /^QT(\d{5})$/;
   for (const [pp, it] of items) {
     if (it.t !== 'row') continue;
+    if ((kind === 'RC' || kind === 'PAY') && pp.startsWith(payPre)) { take(kind === 'RC' ? reRC : rePAY, kind === 'RC' ? it.d && it.d.rc : it.d && it.d.id); continue; }
     if ((kind === 'INV' || kind === 'RC' || kind === 'PAY') && pp.startsWith(invPre)) {
       if (kind === 'INV') take(sp.re(y), pp.slice(invPre.length));
       else for (const q of (it.d && it.d.payments) || []) take(kind === 'RC' ? reRC : rePAY, kind === 'RC' ? q.rc : q.id);
@@ -502,7 +503,25 @@ const TECH_NO_DELETE = new Set(['tickets', 'customers', 'assets', 'contracts', '
 const SHARED_FIELDS = new Set(['events', 'pauses', 'replies', 'log', 'swaps']);
 const LOCKED_INVOICE = new Set(['issued', 'cleared', 'reported', 'paid']);
 /* rules the server enforces so a modified phone cannot break them; returns a reason or '' */
+/* customer payments (PAYMENTS): a record is never deleted and its money facts never change. Only its status, cheque status, history and reversal may be added.
+   A reversal must carry a reason. Only admin and users with the accounts permission can write here at all (canWrite). */
+const PAY_FIXED = ['id', 'rc', 'cust', 'date', 'method', 'total', 'lines', 'adj', 'credit', 'acc', 'accName', 'ref', 'by', 'at', 'proof', 'chq', 'bank'];
+function payRuleBreak(c, ex) {
+  if (c.op === 'del') return 'A payment is never deleted. Reverse it with a reason instead.';
+  if (c.op !== 'row' || !ex || !ex.d) return '';
+  const set = c.set || {};
+  for (const k of PAY_FIXED) {
+    if (k === 'chq') { if (k in set && ex.d.chq && JSON.stringify(Object.assign({}, set.chq, { status: 0 })) !== JSON.stringify(Object.assign({}, ex.d.chq, { status: 0 }))) return 'The cheque details cannot be changed, only its status'; continue; }
+    if (k in set && !same(ex.d[k], set[k])) return 'A recorded payment cannot be edited (' + k + '). Reverse it with a reason.';
+  }
+  if ((c.unset || []).some(k => PAY_FIXED.includes(k))) return 'A recorded payment cannot be edited';
+  const st = 'status' in set ? set.status : ex.d.status;
+  if (ex.d.status === 'reversed' && st !== 'reversed') return 'A reversed payment cannot be brought back. Record a new payment.';
+  if (st === 'reversed' && ex.d.status !== 'reversed') { const r = set.rev || ex.d.rev; if (!r || !String(r.reason || '').trim()) return 'A reversal needs a reason'; }
+  return '';
+}
 function ruleBreak(user, c, ex) {
+  if (c.doc === 'PAYMENTS') { const w = payRuleBreak(c, ex); if (w) return w; }
   if (user.role !== 'technician') return '';
   if (c.op === 'del' && TECH_NO_DELETE.has(c.doc)) return 'A technician cannot delete ' + c.doc;
   if (c.op === 'row' && c.doc === 'tickets' && ex && ex.d.tech && ex.d.tech !== user.techId && Object.keys(c.set || {}).some(k => !SHARED_FIELDS.has(k))) return 'This job belongs to another technician';
