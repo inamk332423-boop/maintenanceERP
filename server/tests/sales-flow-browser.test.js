@@ -17,7 +17,7 @@ const { chromium } = require('playwright');
   await T("var p=parts[0];p.rules=[{name:'Wholesale',minQty:10,price:50},{name:'Bulk',minQty:50,price:40}];p.price=60;p.invPol='ordered';0");
   ok(await T("pdUnitPrice(parts[0],1)") === 60 && await T("pdUnitPrice(parts[0],10)") === 50 && await T("pdUnitPrice(parts[0],60)") === 40, 'price rules pick the right price by quantity');
   // open the new quotation form, add a section and a note
-  await T("state.view='office';state.page='quotes';state.qf=qtNew();state.qf.noVisit=true;state.qf.subject='Phase B test';render();0"); await pg.waitForTimeout(300);
+  await T("state.view='office';state.page='quotes';state.qf=qtNew();state.qf.cust=customers[0].name;state.qf.noVisit=true;state.qf.subject='Phase B test';render();0"); await pg.waitForTimeout(300);
   await pg.click('[data-act=qAddSec][data-k=sec]'); await pg.click('[data-act=qAddSec][data-k=note]'); await pg.waitForTimeout(150);
   ok((await pg.$$('input[data-inp=qfl][data-f=d]')).length === 3, 'section and note rows are added to the quotation form');
   await T("var f=state.qf;f.lines[0].d=parts[0].name;f.lines[0].q='12';f.lines[0].p='';f.lines[0].auto=parts[0].sku;plRePrice(f.lines[0],'qfl',0);f.lines[1].d='Materials';f.lines[2].d='Prices exclude civil work';render();0");
