@@ -708,7 +708,7 @@ async function route(req, res, url, body) {
       }
       if (!raw.length) return json(200, { error: 'The station list data is not on the server yet. Use Load station list from the server first.' });
       const bl = nested.map(x => ({ b: x, where: 'nested' })).concat(mine.map(x => ({ b: x, where: 'station' }))), pl = BE.plan(bl, raw, jobs);
-      const rep = { customer: { id: cust.id, name: cust.name }, branches: bl.length, codes: pl.codes, has: pl.has, exactN: pl.exact.length, exactFirst: pl.exact.slice(0, 12), byName: pl.exact.filter(x => x.how === 'name'), unclear: pl.unclear, none: pl.none.slice(0, 300), noneN: pl.none.length, close: pl.close.slice(0, 300), closeN: pl.close.length };
+      const rep = { customer: { id: cust.id, name: cust.name }, branches: bl.length, codes: pl.codes, has: pl.has, exactN: pl.exact.length, exactOpen: pl.exactOpen, exactClosed: pl.exactClosed, closedAlready: pl.closedAlready, closedOnList: pl.closedOnList, bothLists: pl.bothLists, exactFirst: pl.exact.slice(0, 12), byName: pl.exact.filter(x => x.how === 'name'), unclear: pl.unclear, none: pl.none.slice(0, 300), noneN: pl.none.length, close: pl.close.slice(0, 300), closeN: pl.close.length };
       if (b.mode === 'be-report') return json(200, Object.assign({ report: true }, rep));
       if (b.mode !== 'be-apply') return fail(400, 'Unknown mode');
       if (b.confirm !== 'IMPORT') return fail(400, 'Type IMPORT to confirm');

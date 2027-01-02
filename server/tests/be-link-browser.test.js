@@ -28,7 +28,7 @@ const { chromium } = require('playwright');
   await pg.selectOption('[data-chg=belacc]', 'BE-1018'); await pg.fill('#bel-imp', 'IMPORT'); await pg.click('[data-act=belApply]');
   await pg.waitForFunction("__t('state.bel&&state.bel.done')", null, { timeout: 30000 }); await pg.waitForTimeout(800);
   ok(/branches now have their BE#/.test(await pg.innerText('#stxprev')), 'the result shows the counts');
-  ok(await T("brOf(customers.find(c=>c.id==='C-OD45')).find(function(b){return b.id==='BR-001'}).be") === 'BE-1018' && await T("brOf(customers.find(c=>c.id==='C-OD45')).find(function(b){return b.id==='BE-1004'}).be") === 'BE-1004', 'the BE# is on the branches after the page pulls the change');
+  ok(await T("brOf(customers.find(c=>c.id==='C-OD45')).find(function(b){return b.id==='BR-001'}).be") === 'BE-1018' && await T("brOf(customers.find(c=>c.id==='C-OD45')).find(function(b){return b.id==='BE-1503'}).be") === 'BE-1503', 'the BE# is on the branches after the page pulls the change');
   ok(await T("brMatches(brOf(customers.find(c=>c.id==='C-OD45')),'be 1018').list.length") === 2, 'searching by BE# finds the branches that carry it');
   ok(await T("brNew(customers.find(c=>c.id==='C-OD45'),null).some(function(b){return b.closed})") === false && await T("brOf(customers.find(c=>c.id==='C-OD45')).some(function(b){return b.closed})") === true, 'closed stations exist but are left out of new work');
   await pg.click('[data-act=belClose]'); await pg.click('[data-act=nolOpen]');
