@@ -5798,7 +5798,7 @@ A.tlocSave=function(){var f=state.tloc;if(!f||!brValidPin(f.lat,f.lng)){toast(tr
 C.wizbr=function(el){var w=state.wiz;if(!w)return;var c=wizCustObj(w),brs=brOf(c),v=el.value.trim(),was=w.branchId,m=null,arr=[];
  if(v){var code=v.split(' \u00b7 ')[0].trim().toUpperCase();m=brs.find(function(b){return b.id.toUpperCase()===code})||null;
   if(!m){var q=v.toLowerCase();arr=brs.filter(function(b){return (b.id+' '+b.name+' '+b.city+' '+(b.region||'')+' '+(b.address||'')).toLowerCase().indexOf(q)>=0});if(arr.length===1)m=arr[0]}}
- w.branchId=m?m.id:'';w.brq=m?brLabel(m):v;w.brErr=(!m&&v)?(arr.length>1?'More than one branch matches. Pick one from the list.':'No branch matches. Check the name or code, or add a new branch.'):'';
+ w.branchId=m?m.id:'';if(m)w.nb=null;w.brq=m?brLabel(m):v;w.brErr=(!m&&v)?(arr.length>1?'More than one branch matches. Pick one from the list.':'No branch matches. Check the name or code, or add a new branch.'):'';
  if(w.branchId!==was)w.assetId='';render()};
 A.stxPick=function(){var e=$('#stxin');if(e){e.value='';e.click()}};
 C.stxfile=function(el){var f=el.files&&el.files[0];if(f)stxRead(f)};

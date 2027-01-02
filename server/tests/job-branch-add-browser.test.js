@@ -25,6 +25,8 @@ const { chromium } = require('playwright');
   ok(b.name === 'Jeddah, Job Station' && b.num === 'S-55' && b.city === 'Jeddah' && b.contact === 'Sami' && b.phone === '+966 50 000 5555', 'the station saves with number, contact and phone');
   ok(Math.abs(parseFloat(b.lat) - 21.5433) < 1e-6 && Math.abs(parseFloat(b.lng) - 39.1728) < 1e-6, 'the position is read from the Google Maps link');
   ok(await T("customers[0].branches.length") === n0 + 1 && await T("state.wiz.branchId") === b.id, 'exactly one station was added and it is selected for the job');
+  await T("A.wbNew();0"); ok(await T("!!state.wiz.nb") === true, 'Add branch opens the box');
+  await T("C.wizbr({value:'" + b.id + "'});0"); ok(await T("state.wiz.nb") === null, 'picking an existing branch closes the Add branch box');
   ok(!errs.length, 'no script errors ' + errs.join(';'));
   await br.close(); finish();
 })().catch(e => { console.error(e); process.exit(1); });
