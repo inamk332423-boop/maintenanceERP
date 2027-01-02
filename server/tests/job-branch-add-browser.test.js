@@ -1,0 +1,30 @@
+'use strict';
+/* Add a station from the New job screen: Station name, Station number, City, Location (Google Maps link), Contact person, Contact person's phone.
+   node server/tests/job-branch-add-browser.test.js */
+const fs = require('fs'), path = require('path');
+const H = require('./harness')('sp-jb-'); const { TMP, ROOT, start, ready, ok, finish } = H;
+const { chromium } = require('playwright');
+(async () => {
+  const web = path.join(TMP, 'web'); fs.mkdirSync(web);
+  const src = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8'), ii = src.lastIndexOf('})();');
+  fs.writeFileSync(path.join(web, 'index.html'), src.slice(0, ii) + 'window.__t=function(c){return eval(c)};\n' + src.slice(ii));
+  const s = start(web, { DEMO_USERS: '1' }); await ready(s);
+  const br = await chromium.launch(), pg = await br.newPage({ viewport: { width: 1400, height: 1000 } }); const errs = []; pg.on('pageerror', e => errs.push(e.message));
+  await pg.goto('http://127.0.0.1:' + s.my + '/'); await pg.waitForSelector('input[type=text]');
+  await pg.fill('input[type=text]', 'admin'); await pg.fill('input[type=password]', 'Test#Admin2026'); await pg.keyboard.press('Enter'); await pg.waitForTimeout(2500);
+  const T = c => pg.evaluate('__t(' + JSON.stringify(c) + ')');
+  const cid = await T("customers[0].id"), n0 = await T("(customers[0].branches||[]).length");
+  await T("state.view='office';state.page='newjob';state.wiz=wizNew(2,'" + cid + "','pick');render();0"); await pg.waitForTimeout(300);
+  await pg.click('[data-act=wbNew]'); await pg.waitForTimeout(250);
+  const txt = await pg.innerText('main');
+  ok(/Station name/.test(txt) && /Station number/.test(txt) && /City/.test(txt) && /Location \(Google Maps link\)/.test(txt) && /Contact person/.test(txt) && /Contact person's phone/.test(txt), 'the quick form has the six fields');
+  ok(!/Address/.test(await pg.innerText('.card.flat')), 'the Address box is gone');
+  await pg.fill('#wb-name', 'Jeddah, Job Station'); await pg.fill('#wb-num', 'S-55'); await pg.fill('#wb-city', 'Jeddah'); await pg.fill('#wb-map', 'https://www.google.com/maps/@21.5433,39.1728,17z');
+  await pg.fill('#wb-contact', 'Sami'); await pg.fill('#wb-phone', '+966 50 000 5555'); await pg.click('[data-act=wbSave]'); await pg.waitForTimeout(300);
+  const b = JSON.parse(await T("JSON.stringify(customers[0].branches.slice(-1)[0])"));
+  ok(b.name === 'Jeddah, Job Station' && b.num === 'S-55' && b.city === 'Jeddah' && b.contact === 'Sami' && b.phone === '+966 50 000 5555', 'the station saves with number, contact and phone');
+  ok(Math.abs(parseFloat(b.lat) - 21.5433) < 1e-6 && Math.abs(parseFloat(b.lng) - 39.1728) < 1e-6, 'the position is read from the Google Maps link');
+  ok(await T("customers[0].branches.length") === n0 + 1 && await T("state.wiz.branchId") === b.id, 'exactly one station was added and it is selected for the job');
+  ok(!errs.length, 'no script errors ' + errs.join(';'));
+  await br.close(); finish();
+})().catch(e => { console.error(e); process.exit(1); });
