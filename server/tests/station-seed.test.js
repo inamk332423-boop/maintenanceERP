@@ -5,12 +5,12 @@ const fs = require('fs'), path = require('path');
 const H = require('./harness')('sp-seed-'); const { TMP, DATA, WEBS, start, api, ready, stop, ok, finish } = H;
 const book = require('./seed-book');
 (async () => {
-  const s = start(WEBS[0], { BACKUP_HOUR: '23', MONGODUMP_BIN: 'none-installed' }); await ready(s);
+  const s = start(WEBS[0], { BACKUP_HOUR: '23', MONGODUMP_BIN: 'none-installed', STATION_SEED_FILE: path.join(TMP, 'no-such.xlsx') }); await ready(s);
   const tk = (await api(s, '/api/login', { username: 'admin', password: 'Test#Admin2026' })).token, post = (p, b) => api(s, p, b, tk), get = p => api(s, p, null, tk);
   const rows = async doc => { const st = await get('/api/state'); const d = st.docs[doc]; return d && d.rows && d.rows[''] ? d.rows[''].map(r => Object.assign({ id: r.id }, r.d)) : []; };
   await post('/api/push', { client: 'T', changes: [{ op: 'row', doc: 'customers', key: '', id: 'C-OD45', isNew: 1, set: { id: 'C-OD45', name: 'PETROMIN EXPRESS CAR SERVICES COMPANY', branches: [{ id: 'BR-001', name: 'EXISTING ONE', num: '3000', city: 'Jeddah' }] }, unset: [] }, { op: 'row', doc: 'tickets', key: '', id: 'T-1', isNew: 1, set: { id: 'T-1', branch: 'BE-1147' }, unset: [] }] });
   let r = await post('/api/seed/stations', { mode: 'preview' });
-  ok(r.error && /not in/.test(r.error), 'with no file on the server it says where to upload it');
+  ok(r.error && /not found/.test(r.error), 'with no file it says where to put it');
   await book(path.join(DATA, 'All_business_Location.xlsx'));
   r = await post('/api/seed/stations', { mode: 'preview' });
   ok(r.preview && r.customer.id === 'C-OD45' && r.add === 7 && r.skip === 1 && r.warn === 1, 'preview: 7 new (one of them without coordinates), 1 already on the customer (' + JSON.stringify([r.add, r.skip, r.warn, r.error]) + ')');

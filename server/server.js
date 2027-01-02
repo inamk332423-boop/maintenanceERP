@@ -690,8 +690,9 @@ async function route(req, res, url, body) {
       await saved(); announce();
       return json(200, { ok: true, removed: gone.length, kept });
     }
-    const file = path.join(DATA, 'All_business_Location.xlsx');
-    if (!fs.existsSync(file)) return fail(404, 'The file All_business_Location.xlsx is not in ' + DATA + '. Upload it there first.');
+    /* the file in the data folder wins; otherwise the copy that ships with the project is used */
+    const own = path.join(DATA, 'All_business_Location.xlsx'), shipped = process.env.STATION_SEED_FILE || path.join(__dirname, 'seed', 'All_business_Location.xlsx'), file = fs.existsSync(own) ? own : shipped;
+    if (!fs.existsSync(file)) return fail(404, 'The station list file was not found. Put All_business_Location.xlsx in ' + DATA + '.');
     const all = rows('customers'), want = b.customer ? all.filter(c => c.id === b.customer) : all.filter(c => String(c.name || '').trim().toUpperCase() === SEED.TARGET);
     if (want.length !== 1) return json(200, { error: want.length ? 'More than one customer has this name. Choose one.' : 'No customer is named ' + SEED.TARGET + '.', customers: want.map(c => ({ id: c.id, name: c.name, stations: (c.branches || []).length })) });
     const cust = want[0];

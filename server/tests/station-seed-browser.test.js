@@ -10,7 +10,7 @@ const { chromium } = require('playwright');
   const src = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8'), ii = src.lastIndexOf('})();');
   fs.writeFileSync(path.join(web, 'index.html'), src.slice(0, ii) + 'window.__t=function(c){return eval(c)};\n' + src.slice(ii));
   await book(path.join(DATA, 'All_business_Location.xlsx'));
-  const s = start(web, { DEMO_USERS: '1', BACKUP_HOUR: '23', MONGODUMP_BIN: 'none-installed' }); await ready(s);
+  const s = start(web, { DEMO_USERS: '1', BACKUP_HOUR: '23', MONGODUMP_BIN: 'none-installed', STATION_SEED_FILE: path.join(TMP, 'no-such.xlsx') }); await ready(s);
   const br = await chromium.launch(), pg = await br.newPage({ viewport: { width: 1400, height: 1000 } }); const errs = []; pg.on('pageerror', e => errs.push(e.message));
   await pg.goto('http://127.0.0.1:' + s.my + '/'); await pg.waitForSelector('input[type=text]');
   await pg.fill('input[type=text]', 'admin'); await pg.fill('input[type=password]', 'Test#Admin2026'); await pg.keyboard.press('Enter'); await pg.waitForTimeout(2500);
