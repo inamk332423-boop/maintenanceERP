@@ -513,7 +513,7 @@ function ruleBreak(user, c, ex) {
 /* ---------- recycle bin ----------
  * A record deleted on any screen is kept for TRASH_DAYS days in the hidden document TRASH. It is never sent to screens or phones.
  * Restoring writes it back as a normal new record, so every screen receives it like any other change. */
-const TRASH_DOCS = new Set(['MX', 'customers', 'assets', 'contracts', 'tickets', 'invoices', 'suppliers', 'techs', 'parts', 'machineParts', 'emps', 'FLEET', 'pyRuns', 'expenses', 'exRec', 'prs', 'pos', 'stockReqs', 'svcItems', 'bankTx', 'pm', 'PJ', 'QT', 'SO', 'CPO', 'ERP', 'AC', 'TEAM', 'PC', 'CO', 'VIO', 'INT', 'DSW', 'HELP', 'VCHK', 'DLOG']);
+const TRASH_DOCS = new Set(['MX', 'customers', 'assets', 'contracts', 'tickets', 'invoices', 'suppliers', 'techs', 'parts', 'machineParts', 'emps', 'FLEET', 'pyRuns', 'expenses', 'exRec', 'prs', 'pos', 'stockReqs', 'svcItems', 'bankTx', 'pm', 'PJ', 'QT', 'SO', 'STATIONS', 'CPO', 'ERP', 'AC', 'TEAM', 'PC', 'CO', 'VIO', 'INT', 'DSW', 'HELP', 'VCHK', 'DLOG']);
 const TEMP_DAYS = +process.env.TEMP_PASSWORD_DAYS || 14;
 const TRASH_DAYS = +process.env.TRASH_DAYS || 30, TRASH_MAX = 3000, DAY_MS = 86400000;
 const trashLabel = d => { for (const f of ['name', 'nameAr', 'ar', 'title', 'subject', 'desc', 'description', 'number', 'no', 'num', 'code', 'sku', 'plate', 'id']) { const v = d && d[f]; if (typeof v === 'string' && v.trim()) return v.trim().slice(0, 80); if (typeof v === 'number') return String(v); } return ''; };
@@ -676,6 +676,41 @@ async function route(req, res, url, body) {
     return json(200, seqRelease(user, String(b.req || '').slice(0, 60), kinds));
   }
 
+  /* load the station list workbook from the server's data folder into Stations: preview, apply (with a backup first) or roll back one run */
+  if (p === '/api/seed/stations' && m === 'POST') {
+    if (user.role !== 'admin') return fail(403, 'Admin only');
+    const SEED = require('./station-seed'), b = body || {}, rows = pre => { const o = []; for (const [k, it] of items) if (it.t === 'row' && k.startsWith(pre + SEP)) o.push(it.d); return o; };
+    const stRows = () => rows('STATIONS');
+    if (b.mode === 'rollback') {
+      const run = String(b.run || ''); if (!/^SEED-[a-z0-9]+$/.test(run)) return fail(400, 'Give the run to roll back');
+      const used = new Set(rows('tickets').concat(rows('assets')).map(x => x.branch).filter(Boolean));
+      const mine = stRows().filter(x => x.seedRun === run), gone = [], kept = [];
+      for (const st of mine) { if (used.has(st.id)) { kept.push(st.id); continue; } const e = { op: 'del', doc: 'STATIONS', key: '', id: st.id, c: 'server' }; rev++; e.rev = rev; applyChange(e); record(e); gone.push(st.id); }
+      DB.audit({ at: Date.now(), by: user.username, role: user.role, op: 'rollback', doc: 'STATIONS', key: run, id: '', f: { removed: gone.length, keptBecauseUsed: kept.length } });
+      await saved(); announce();
+      return json(200, { ok: true, removed: gone.length, kept });
+    }
+    const file = path.join(DATA, 'All_business_Location.xlsx');
+    if (!fs.existsSync(file)) return fail(404, 'The file All_business_Location.xlsx is not in ' + DATA + '. Upload it there first.');
+    const all = rows('customers'), want = b.customer ? all.filter(c => c.id === b.customer) : all.filter(c => String(c.name || '').trim().toUpperCase() === SEED.TARGET);
+    if (want.length !== 1) return json(200, { error: want.length ? 'More than one customer has this name. Choose one.' : 'No customer is named ' + SEED.TARGET + '.', customers: want.map(c => ({ id: c.id, name: c.name, stations: (c.branches || []).length })) });
+    const cust = want[0];
+    let pl; try { pl = SEED.plan(fs.readFileSync(file), stRows(), Array.isArray(cust.branches) ? cust.branches : [], cust); } catch (e) { return fail(400, 'The file could not be read: ' + e.message); }
+    const cap = a => a.slice(0, 200), summary = { customer: { id: cust.id, name: cust.name }, sheets: pl.sheets, add: pl.ok.length, skip: pl.skip.length, warn: pl.warn.length, err: pl.err.length, first: pl.ok.slice(0, 12).map(x => x.label), warnList: cap(pl.warn), skipList: cap(pl.skip), errList: cap(pl.err) };
+    if (b.mode !== 'apply') return json(200, Object.assign({ preview: true }, summary));
+    if (b.confirm !== 'IMPORT') return fail(400, 'Type IMPORT to confirm');
+    if (!pl.ok.length) return json(200, Object.assign({ ok: true, added: 0 }, summary));
+    if (!BK) return fail(503, 'Backups are starting. Try again in a moment.');
+    let bk; try { bk = await BK.run('before station load', user.username); } catch (e) { return fail(e.code === 409 ? 409 : 500, 'The backup before the load failed, so nothing was changed: ' + e.message); }
+    if (!bk || !bk.ok) return fail(500, 'The backup before the load did not finish, so nothing was changed.');
+    const before = { stations: stRows().length, customers: all.length, tickets: rows('tickets').length, assets: rows('assets').length }, run = 'SEED-' + Date.now().toString(36);
+    for (const o of pl.ok) { const e = { op: 'row', doc: 'STATIONS', key: '', id: o.id, c: 'server', set: Object.assign({}, o.rec, { seedRun: run, at: Date.now() }), unset: [] }; rev++; e.rev = rev; applyChange(e); record(e); }
+    const after = { stations: stRows().length, customers: rows('customers').length, tickets: rows('tickets').length, assets: rows('assets').length };
+    DB.audit({ at: Date.now(), by: user.username, role: user.role, op: 'seed', doc: 'STATIONS', key: run, id: cust.id, f: { added: pl.ok.length, skipped: pl.skip.length, before, after } });
+    await saved(); announce();
+    const okCounts = after.stations === before.stations + pl.ok.length && after.customers === before.customers && after.tickets === before.tickets && after.assets === before.assets;
+    return json(200, Object.assign({ ok: okCounts, run, added: pl.ok.length, before, after, backup: bk.records && bk.records.name }, summary));
+  }
   if (p.startsWith('/api/backups')) {
     if (user.role !== 'admin') return fail(403, 'Admin only');
     if (!BK) return fail(503, 'Backups are starting. Try again in a moment.');
