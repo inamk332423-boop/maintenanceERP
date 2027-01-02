@@ -182,7 +182,7 @@ module.exports = function start(api) {
 
   /* ---- what the server calls ---- */
   return {
-    status: () => CFG.portals.map(p => { const mine = Object.entries(SEEN).filter(([k]) => k.startsWith(p.id + '|')); const st = state(p.id); if (!st.created) st.created = mine.length; if (!st.lastOk && mine.length) st.lastOk = Math.max(...mine.map(([, v]) => v.at)); return Object.assign({ id: p.id, name: p.name, enabled: p.enabled, readerOn: !!(p.reader && p.reader.enabled), inboundPath: '/api/inbound/' + p.id, key: p.key, hasSession: !!SESS[p.id], sessionAt: SESS[p.id] ? SESS[p.id].at : 0, loginUrl: p.reader && p.reader.baseUrl || '', listUrl: p.reader && p.reader.list && p.reader.list.url ? p.reader.baseUrl + p.reader.list.url : '' }, st); }),
+    status: () => CFG.portals.map(p => { const mine = Object.entries(SEEN).filter(([k]) => k.startsWith(p.id + '|')); const st = state(p.id); if (!st.created) st.created = mine.length; if (!st.lastOk && mine.length) st.lastOk = Math.max(...mine.map(([, v]) => v.at)); return Object.assign({ id: p.id, name: p.name, enabled: p.enabled, customer: p.customer || p.name, jobType: p.jobType || 'Breakdown', readerOn: !!(p.reader && p.reader.enabled), inboundPath: '/api/inbound/' + p.id, key: p.key, hasSession: !!SESS[p.id], sessionAt: SESS[p.id] ? SESS[p.id].at : 0, loginUrl: p.reader && p.reader.baseUrl || '', listUrl: p.reader && p.reader.list && p.reader.list.url ? p.reader.baseUrl + p.reader.list.url : '' }, st); }),
     setSession: (id, b) => {
       const p = CFG.portals.find(x => x.id === id); if (!p) return { code: 404, error: 'Unknown portal' };
       if (b && b.clear) { delete SESS[id]; jars[id] = {}; p.reader.token = ''; saveSess(); state(id).needLogin = false; return { code: 200 }; }
@@ -193,6 +193,38 @@ module.exports = function start(api) {
       if (!p.reader.list.url) return { code: 400, error: 'Enter the address that lists the requests.' };
       SESS[id] = { cookie, token, at: Date.now() }; jars[id] = {}; cookie.split(';').forEach(c => { const i = c.indexOf('='); if (i > 0) jars[id][c.slice(0, i).trim()] = c.slice(i + 1).trim(); }); p.reader.token = token;
       p.reader.enabled = true; write(cfgFile, CFG); saveSess(); state(id).needLogin = false; state(id).fails = 0; state(id).error = ''; schedule(); return { code: 200 };
+    },
+    /* add a client: only ever adds an entry, never changes or removes another one */
+    add: b => {
+      const name = String(b && b.name || '').replace(/\s+/g, ' ').trim();
+      if (name.length < 2 || name.length > 40) return { code: 400, error: 'Enter the client name (2 to 40 characters).' };
+      if (CFG.portals.some(x => x.name.toLowerCase() === name.toLowerCase())) return { code: 409, error: 'A client with this name already exists.' };
+      const base = name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 24) || 'client';
+      let id = base, n = 2; while (CFG.portals.some(x => x.id === id)) id = base + '-' + n++;
+      const customer = String(b.customer || '').replace(/\s+/g, ' ').trim().slice(0, 60) || name;
+      let baseUrl = ''; if (b.portalUrl) { try { const u = new URL(String(b.portalUrl)); if (!/^https?:$/.test(u.protocol)) throw 0; baseUrl = u.origin; } catch (e) { return { code: 400, error: 'The portal web address must start with https://' }; } }
+      const p = { id, name, enabled: true, key: key(), customer, jobType: b.jobType === 'PM' ? 'PM' : 'Breakdown',
+        reader: { enabled: false, everyMinutes: 10, baseUrl, login: { url: '', method: 'POST', as: 'json', userField: 'username', passField: 'password', username: '', password: '', tokenPath: '' }, list: { url: '', method: 'GET', itemsPath: '' }, map: {} } };
+      CFG.portals.push(p); write(cfgFile, CFG); schedule(); log('Client portal added: ' + name + ' (' + id + ')');
+      return { code: 200, id };
+    },
+    /* change one client: name, the customer its job sheets go to, job type, pause or resume, or a new key */
+    update: (id, b) => {
+      const p = CFG.portals.find(x => x.id === id); if (!p) return { code: 404, error: 'Unknown portal' };
+      b = b || {};
+      if (b.name != null) {
+        const name = String(b.name).replace(/\s+/g, ' ').trim();
+        if (name.length < 2 || name.length > 40) return { code: 400, error: 'Enter the client name (2 to 40 characters).' };
+        if (CFG.portals.some(x => x.id !== id && x.name.toLowerCase() === name.toLowerCase())) return { code: 409, error: 'A client with this name already exists.' };
+        p.name = name;
+      }
+      if (b.customer != null) { const c = String(b.customer).replace(/\s+/g, ' ').trim().slice(0, 60); if (c) p.customer = c; }
+      if (b.jobType != null) p.jobType = b.jobType === 'PM' ? 'PM' : 'Breakdown';
+      if (b.enabled != null) p.enabled = !!b.enabled;
+      if (b.portalUrl != null && String(b.portalUrl).trim()) { try { const u = new URL(String(b.portalUrl)); if (!/^https?:$/.test(u.protocol)) throw 0; p.reader.baseUrl = u.origin; } catch (e) { return { code: 400, error: 'The portal web address must start with https://' }; } }
+      if (b.rotateKey) p.key = key();
+      write(cfgFile, CFG); schedule(); log('Client portal changed: ' + p.name + (b.rotateKey ? ' (new key)' : '') + (b.enabled != null ? (p.enabled ? ' (resumed)' : ' (paused)') : ''));
+      return { code: 200 };
     },
     portal: id => CFG.portals.find(p => p.id === id),
     reload: () => { CFG = read(cfgFile, CFG); schedule(); },

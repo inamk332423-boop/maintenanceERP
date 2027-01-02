@@ -588,6 +588,16 @@ async function route(req, res, url, body) {
   if (user.mustChange && p !== '/api/password' && p !== '/api/me') return fail(403, 'Set your own password first.');
 
   if (p === '/api/connectors' && m === 'GET') { if (user.role !== 'admin') return fail(403, 'Admin only'); return json(200, { portals: CONN.status() }); }
+  if (p === '/api/connectors' && m === 'POST') {
+    if (user.role !== 'admin') return fail(403, 'Admin only');
+    const r = CONN.add(body || {}); if (r.code !== 200) return fail(r.code, r.error);
+    log('Client portal added: ' + r.id + ' by ' + user.username); return json(200, { ok: true, id: r.id });
+  }
+  if (p.startsWith('/api/connectors/') && p.endsWith('/settings') && m === 'POST') {
+    if (user.role !== 'admin') return fail(403, 'Admin only');
+    const id = p.slice(16, -9), r = CONN.update(id, body || {}); if (r.code !== 200) return fail(r.code, r.error);
+    log('Client portal ' + id + ' changed by ' + user.username); return json(200, { ok: true });
+  }
   if (p.startsWith('/api/connectors/') && p.endsWith('/session') && m === 'POST') {
     if (user.role !== 'admin') return fail(403, 'Admin only');
     const r = CONN.setSession(p.slice(16, -8), body || {}); if (r.code !== 200) return fail(r.code, r.error);
