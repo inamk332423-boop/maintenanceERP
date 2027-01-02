@@ -2299,10 +2299,68 @@ function brRows(c){var q=(state.bq||'').trim().toLowerCase();
  if(!list.length)return '<tr><td colspan="6"><div class="empty">'+tr(brOf(c).length?'No branch matches.':'No branches yet. Add the first one, or import them from Excel.')+'</div></td></tr>';
  return list.map(function(b){var ne=assets.filter(function(a){return a.branch===b.id}).length,nj=tickets.filter(function(t){return t.branch===b.id}).length;
   return '<tr><td><b>'+esc(b.name)+'</b><div class="muted small">'+esc(b.id)+' · '+esc(b.city)+(b.region?' · '+esc(b.region):'')+'</div></td><td>'+esc(b.address||'-')+'</td><td>'+esc(b.contact||'-')+(b.phone?'<div class="muted small">'+esc(b.phone)+'</div>':'')+'</td><td>'+brPin(b)+(b.locBy?'<div class="muted small">'+tr('Updated by')+' '+esc(b.locBy)+' · '+audWhen(b.locAt)+'</div>':'')+'<div class="row wrap" style="margin-top:6px">'+navBtns(b,' sm')+'</div></td><td class="num">'+ne+(nj?'<div class="muted small">'+nj+' '+tr('jobs')+'</div>':'')+'</td><td class="num"><div class="row wrap" style="justify-content:flex-end"><button class="btn sm" data-act="bfEdit" data-id="'+b.id+'">'+tr('Edit')+'</button>'+(state.bdel===b.id?'<button class="btn sm pri" data-act="bfDel" data-id="'+b.id+'">'+tr('Confirm delete')+'</button>':'<button class="btn sm" data-act="bfDel" data-id="'+b.id+'">'+tr('Delete')+'</button>')+'</div></td></tr>'}).join('')}
+/* ---------- station list workbook import (Petromin Express: stations, diesel, refuel) ---------- */
+function parseXlsxBook(buf){return loadJsZip().then(function(JSZip){return JSZip.loadAsync(buf)}).then(function(z){
+ var P=function(t){return new DOMParser().parseFromString(t,'application/xml')};
+ var get=function(n){var f=z.file(n);return f?f.async('string'):Promise.resolve(null)};
+ return Promise.all([get('xl/sharedStrings.xml'),get('xl/workbook.xml'),get('xl/_rels/workbook.xml.rels')]).then(function(r){
+  var ss=[];if(r[0]){Array.prototype.forEach.call(P(r[0]).getElementsByTagName('si'),function(si){ss.push(Array.prototype.map.call(si.getElementsByTagName('t'),function(t){return t.textContent}).join(''))})}
+  var rels={};if(r[2])Array.prototype.forEach.call(P(r[2]).getElementsByTagName('Relationship'),function(rel){var t=rel.getAttribute('Target');rels[rel.getAttribute('Id')]=t.charAt(0)==='/'?t.slice(1):'xl/'+t});
+  var list=[];if(r[1])Array.prototype.forEach.call(P(r[1]).getElementsByTagName('sheet'),function(sh){var rid=sh.getAttribute('r:id')||sh.getAttributeNS('http://schemas.openxmlformats.org/officeDocument/2006/relationships','id');if(rels[rid])list.push({name:sh.getAttribute('name'),path:rels[rid]})});
+  var book={};
+  return list.reduce(function(pr,s){return pr.then(function(){return get(s.path).then(function(x){if(!x)return;var rows=[];
+   Array.prototype.forEach.call(P(x).getElementsByTagName('row'),function(row){var out=[];Array.prototype.forEach.call(row.getElementsByTagName('c'),function(c){var t=c.getAttribute('t'),ci=colIndex(c.getAttribute('r')),v='';var ve=c.getElementsByTagName('v')[0];
+     if(t==='inlineStr'){v=Array.prototype.map.call(c.getElementsByTagName('t'),function(q){return q.textContent}).join('')}else if(ve){v=ve.textContent;if(t==='s')v=ss[+v]||'';else if(t==='b')v=v==='1'?'TRUE':'FALSE'}
+     out[ci]=v});rows.push(out)});book[s.name]=rows})})},Promise.resolve()).then(function(){return book})})})}
+/* "21.545000, 39.195833" or "24 41 52, 46 46 22" -> {lat,lng} as numbers, or null */
+function stxCoords(s){s=String(s==null?'':s).trim();if(!s)return null;
+ var m=s.match(/^(-?\d+(?:\.\d+)?)\s*[,;]\s*(-?\d+(?:\.\d+)?)$/);if(m)return {lat:+m[1],lng:+m[2]};
+ m=s.match(/^(\d+)\s+(\d+)\s+(\d+(?:\.\d+)?)\s*[,;]\s*(\d+)\s+(\d+)\s+(\d+(?:\.\d+)?)$/);
+ if(m)return {lat:+m[1]+m[2]/60+m[3]/3600,lng:+m[4]+m[5]/60+m[6]/3600};return null}
+function stxTitle(s){return String(s||'').trim().replace(/\s+/g,' ').toLowerCase().replace(/(^|[\s\-\/(])([a-z\u00c0-\u024f])/g,function(a,b,c){return b+c.toUpperCase()})}
+var STX_SETS=[{sheet:'PE Stations List',kind:'Petromin Express',pre:''},{sheet:'Diesel Stations List',kind:'Diesel',pre:''},{sheet:'Fuel Station',kind:'Refuel',pre:'PF-'}];
+/* book = {sheetName: rows}; c = the customer the stations belong to. Only reads; returns what would be added. */
+function stxBuild(book,c){var res={ok:[],skip:[],warn:[],err:[],sheets:[]},have={},names={},seen={};
+ brOf(c).forEach(function(b){if(b.num)have[String(b.num).toLowerCase()]=1;names[String(b.name).toLowerCase()]=1});
+ STX_SETS.forEach(function(S){var rows=book[S.sheet];if(!rows){res.sheets.push({sheet:S.sheet,found:false,n:0});return}var n=0;
+  rows.slice(1).forEach(function(r,i){if(!r||!r.some(function(x){return String(x==null?'':x).trim()!==''}))return;var row=S.sheet+' row '+(i+2);
+   var numRaw=String(r[0]==null?'':r[0]).trim();var nm=String(r[1]==null?'':r[1]).trim().replace(/\s+/g,' ');
+   if(!nm){res.err.push({row:row,msg:'station name is empty'});return}if(!numRaw){res.err.push({row:row,msg:nm+': station number is empty'});return}
+   n++;var num=S.pre+numRaw,key=num.toLowerCase();
+   if(seen[key]){res.skip.push({row:row,msg:nm+' ('+num+') is repeated in the file'});return}seen[key]=1;
+   if(have[key]){res.skip.push({row:row,msg:nm+' ('+num+') already exists'});return}
+   var cand=nm;if(names[cand.toLowerCase()])cand=nm+' ('+S.kind+')';if(names[cand.toLowerCase()])cand=nm+' '+num;
+   if(names[cand.toLowerCase()]){res.skip.push({row:row,msg:nm+' ('+num+') clashes with an existing station name'});return}
+   names[cand.toLowerCase()]=1;
+   var co=stxCoords(r[2]),pin=co&&brValidPin(co.lat,co.lng);
+   if(!co)res.warn.push({row:row,msg:cand+': no coordinates, imported without a map location'});else if(!pin)res.warn.push({row:row,msg:cand+': coordinates are outside Saudi Arabia, imported without a map location'});
+   var mail=String(r[4]==null?'':r[4]).trim().toLowerCase();if(mail.indexOf('@')<0)mail='';
+   var city=stxTitle(r[3]);
+   res.ok.push({label:cand+' · '+num+(city?' · '+city:''),make:function(){var lat=pin?String(Math.round(co.lat*1e6)/1e6):'',lng=pin?String(Math.round(co.lng*1e6)/1e6):'';
+    return {id:brCode(),name:cand,num:num,city:city||'-',region:'',address:'',contact:'',phone:'',lat:lat,lng:lng,mapUrl:pin?'https://www.google.com/maps?q='+lat+','+lng:'',email:mail,kind:S.kind,src:'Station list workbook'}}})});
+  res.sheets.push({sheet:S.sheet,found:true,n:n})});
+ return res}
+function stxRead(file){var c=customers.find(function(x){return x.id===state.cbr});if(!c)return;state.stx={cust:c.id,name:file.name,status:'reading'};render();
+ if(file.size>5*1024*1024){state.stx={cust:c.id,name:file.name,status:'error',msg:'The file is larger than 5 MB.'};render();return}
+ file.arrayBuffer().then(parseXlsxBook).then(function(book){var res=stxBuild(book,c);if(!res.sheets.some(function(s){return s.found}))throw {bad:'None of the sheets "PE Stations List", "Diesel Stations List" or "Fuel Station" were found in this file.'};state.stx={cust:c.id,name:file.name,status:'ready',res:res,imp:''}})
+  .catch(function(e){state.stx={cust:c.id,name:file.name,status:'error',msg:e&&e.bad?e.bad:'This file could not be read. Use the .xlsx station list.'}}).then(function(){render()})}
+function stxCard(){var x=state.stx;if(!x)return '';
+ var hd='<h3 style="margin:0">'+tr('Import stations from the station list')+'</h3><div class="muted small">'+esc(x.name)+'</div>';
+ if(x.status==='reading')return '<div class="card flat stack" role="status">'+hd+'<div class="row"><span class="spin" aria-hidden="true"></span><span>'+tr('Reading the file...')+'</span></div></div>';
+ if(x.status==='error')return '<div class="card flat stack">'+hd+'<div class="callout" role="alert">'+ic('alert')+'<div>'+tr(x.msg)+'</div></div><div class="row"><button class="btn" data-act="stxCancel">'+tr('Close')+'</button></div></div>';
+ var r=x.res,list=function(a,n){return a.slice(0,n).map(function(i){return '<li><b>'+esc(i.row)+'</b>: '+esc(i.msg)+'</li>'}).join('')+(a.length>n?'<li class="muted">+ '+(a.length-n)+' '+tr('more')+'</li>':'')};
+ var sh=r.sheets.map(function(s){return '<li>'+esc(s.sheet)+': '+(s.found?s.n+' '+tr('stations read'):'<span class="muted">'+tr('sheet not in the file')+'</span>')+'</li>'}).join('');
+ return '<div class="card flat stack">'+hd+'<p class="muted small" style="margin:0">'+tr('Nothing is saved yet. Stations that already exist (same station number) are skipped and never changed.')+'</p><ul class="small" style="margin:0;padding-inline-start:18px">'+sh+'</ul>'+
+  '<div class="row wrap" style="gap:18px"><span><b>'+r.ok.length+'</b> '+tr('new')+'</span><span><b>'+r.skip.length+'</b> '+tr('skipped')+'</span><span><b>'+r.warn.length+'</b> '+tr('without a map location')+'</span><span><b>'+r.err.length+'</b> '+tr('errors')+'</span></div>'+
+  (r.ok.length?'<details><summary>'+tr('First stations to be added')+'</summary><ul class="small">'+r.ok.slice(0,12).map(function(i){return '<li>'+esc(i.label)+'</li>'}).join('')+'</ul></details>':'')+
+  (r.warn.length?'<details><summary>'+tr('Stations without a map location')+' ('+r.warn.length+')</summary><ul class="small">'+list(r.warn,30)+'</ul></details>':'')+
+  (r.skip.length?'<details><summary>'+tr('Skipped')+' ('+r.skip.length+')</summary><ul class="small">'+list(r.skip,30)+'</ul></details>':'')+
+  (r.err.length?'<details open><summary>'+tr('Errors')+' ('+r.err.length+')</summary><ul class="small" style="color:var(--crit)">'+list(r.err,30)+'</ul></details>':'')+
+  (r.ok.length?'<div class="field" style="max-width:320px"><label for="stx-imp">'+tr('Type IMPORT to add these stations')+'</label><input id="stx-imp" data-inp="stximp" value="'+esc(x.imp||'')+'" autocomplete="off"></div><div class="row"><button class="btn pri" data-act="stxApply"'+(x.imp==='IMPORT'?'':' disabled')+'>'+tr('Add')+' '+r.ok.length+' '+tr('stations')+'</button><button class="btn" data-act="stxCancel">'+tr('Cancel')+'</button></div>':'<div class="row"><button class="btn" data-act="stxCancel">'+tr('Close')+'</button></div>')+'</div>'}
 function pgBranches(){var c=customers.find(function(x){return x.id===state.cbr});if(!c){state.cbr=null;state.bf=null;return pgCustomers()}
  if(state.bf)return brFormPage(c);
- return pagehead(esc(c.name)+' · '+tr('Branches'),tr('Each branch has its own address, contact and saved map location. Pick the branch when you create a job sheet.'),'<button class="btn" data-act="cbrBack">'+ic('back','flip')+tr('Back to customers')+'</button><button class="btn pri" data-act="bfNew">'+ic('plus')+tr('Add branch')+'</button><button class="btn" data-act="xlPick" data-id="branches">'+ic('plus')+tr('Import from Excel')+'</button><button class="btn ghost" data-act="xlTpl" data-id="branches"'+(DL?'':' disabled')+'>'+tr('Template')+'</button>')+
-  '<div style="max-width:340px"><input type="search" id="bq" data-inp="bq" value="'+esc(state.bq)+'" placeholder="'+tr('Search branches')+'" aria-label="'+tr('Search branches')+'"></div><div class="tw"><table class="tbl"><thead><tr><th>'+tr('Branch')+'</th><th>'+tr('Address')+'</th><th>'+tr('Contact person')+'</th><th>'+tr('Location and navigation')+'</th><th class="num">'+tr('Equipment')+'</th><th></th></tr></thead><tbody id="brows">'+brRows(c)+'</tbody></table></div><div id="xlprev">'+xlPreview()+'</div><input class="vh" id="xlin" type="file" accept=".xlsx,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv" data-chg="xlfile" tabindex="-1" aria-hidden="true">'}
+ return pagehead(esc(c.name)+' · '+tr('Branches'),tr('Each branch has its own address, contact and saved map location. Pick the branch when you create a job sheet.'),'<button class="btn" data-act="cbrBack">'+ic('back','flip')+tr('Back to customers')+'</button><button class="btn pri" data-act="bfNew">'+ic('plus')+tr('Add branch')+'</button><button class="btn" data-act="xlPick" data-id="branches">'+ic('plus')+tr('Import from Excel')+'</button><button class="btn ghost" data-act="xlTpl" data-id="branches"'+(DL?'':' disabled')+'>'+tr('Template')+'</button><button class="btn" data-act="stxPick">'+ic('plus')+tr('Import station list')+'</button>')+
+  '<div style="max-width:340px"><input type="search" id="bq" data-inp="bq" value="'+esc(state.bq)+'" placeholder="'+tr('Search branches')+'" aria-label="'+tr('Search branches')+'"></div><div class="tw"><table class="tbl"><thead><tr><th>'+tr('Branch')+'</th><th>'+tr('Address')+'</th><th>'+tr('Contact person')+'</th><th>'+tr('Location and navigation')+'</th><th class="num">'+tr('Equipment')+'</th><th></th></tr></thead><tbody id="brows">'+brRows(c)+'</tbody></table></div><div id="xlprev">'+xlPreview()+'</div><div id="stxprev">'+stxCard()+'</div><input class="vh" id="xlin" type="file" accept=".xlsx,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv" data-chg="xlfile" tabindex="-1" aria-hidden="true"><input class="vh" id="stxin" type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" data-chg="stxfile" tabindex="-1" aria-hidden="true">'}
 function bfNew(c){return {id:null,name:'',num:'',city:'',region:'',address:'',contact:c.contact&&c.contact!=='-'?c.contact:'',phone:'',mapUrl:'',lat:'',lng:'',err:'',msg:''}}
 function brFormPage(c){var f=state.bf,pin=brValidPin(f.lat,f.lng);
  var fld=function(id,lab,key,req,ph){return '<div class="field"><label for="'+id+'">'+tr(lab)+(req?' <span style="color:var(--crit)" aria-hidden="true">*</span>':'')+'</label><input type="text" id="'+id+'" data-inp="bf" data-f="'+key+'" value="'+esc(f[key])+'"'+(ph?' placeholder="'+esc(ph)+'"':'')+' autocomplete="off"></div>'};
@@ -5742,6 +5800,15 @@ C.wizbr=function(el){var w=state.wiz;if(!w)return;var c=wizCustObj(w),brs=brOf(c
   if(!m){var q=v.toLowerCase();arr=brs.filter(function(b){return (b.id+' '+b.name+' '+b.city+' '+(b.region||'')+' '+(b.address||'')).toLowerCase().indexOf(q)>=0});if(arr.length===1)m=arr[0]}}
  w.branchId=m?m.id:'';w.brq=m?brLabel(m):v;w.brErr=(!m&&v)?(arr.length>1?'More than one branch matches. Pick one from the list.':'No branch matches. Check the name or code, or add a new branch.'):'';
  if(w.branchId!==was)w.assetId='';render()};
+A.stxPick=function(){var e=$('#stxin');if(e){e.value='';e.click()}};
+C.stxfile=function(el){var f=el.files&&el.files[0];if(f)stxRead(f)};
+A.stxCancel=function(){state.stx=null;render()};
+A.stxApply=function(){var x=state.stx,c=customers.find(function(y){return y.id===state.cbr});if(!x||x.status!=='ready'||x.imp!=='IMPORT'||!c||x.cust!==c.id)return;
+ /* skip any station number the customer already has, so a double click or a second run can never add a station twice */
+ var list=x.res.ok,have={};brOf(c).forEach(function(b){if(b.num)have[String(b.num).toLowerCase()]=1});
+ if(!c.branches)c.branches=[];var added=0;list.forEach(function(o){var rec=o.make();if(have[String(rec.num).toLowerCase()])return;have[String(rec.num).toLowerCase()]=1;c.branches.push(rec);added++});
+ audit('Imported stations',c.id,c.name+' · '+added+' added · '+x.name);state.stx=null;toast(added+' '+tr('stations added'));render()};
+root.addEventListener('input',function(e){var el=e.target.closest('[data-inp="stximp"]');if(el&&state.stx){state.stx.imp=el.value.trim();var b=$('[data-act=stxApply]');if(b)b.disabled=state.stx.imp!=='IMPORT'}});
 A.wbNew=function(){var w=state.wiz;if(!w)return;var typed=(w.brq&&!w.branchId)?w.brq:'';w.nb={name:typed,num:'',city:'',address:'',mapUrl:'',contact:'',phone:'',err:''};render();var e=$('#wb-city');if(e&&typed)e.focus();else{var n=$('#wb-name');if(n)n.focus()}};
 A.wbCancel=function(){var w=state.wiz;if(w){w.nb=null;render()}};
 A.wbSave=function(){var w=state.wiz,f=w&&w.nb;if(!f)return;var c=wizCustObj(w),bad=function(m){f.err=m;render()};
