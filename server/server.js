@@ -158,7 +158,7 @@ function applyChange(c, replay) {
 const TECH_BLOCK = new Set(['USERS', 'PJ', 'AC', 'CO', 'INT', 'CPO', 'ZREG', 'QT', 'SO', 'pyRuns', 'emps', 'bankTx']);
 const LIMITED_BLOCK = new Set(['USERS']);
 const READ_BLOCK_TECH = new Set(['PJ', 'AC', 'INT', 'CPO', 'QT', 'SO', 'pyRuns', 'emps', 'bankTx', 'ZREG']);
-const canRead = (u, doc, id) => doc === 'TRASH' || doc === 'ODOO' || doc === 'SEQ' || doc === 'NOTIF' ? false : u.role !== 'technician' ? true : doc === 'USERS' ? id === u.id : !READ_BLOCK_TECH.has(doc);
+const canRead = (u, doc, id) => doc === 'TRASH' || doc === 'ODOO' || doc === 'SEQ' || doc === 'NOTIF' || (doc === 'SLDATA' && u.role !== 'admin') ? false : u.role !== 'technician' ? true : doc === 'USERS' ? id === u.id : !READ_BLOCK_TECH.has(doc);
 const canWrite = (u, doc) => doc === 'ODOO' || doc === 'SEQ' || doc === 'NOTIF' ? false : u.role === 'admin' ? true : u.role === 'limited' ? !LIMITED_BLOCK.has(doc) : !TECH_BLOCK.has(doc);
 
 /* ---------- sign-in ---------- */
@@ -686,30 +686,33 @@ async function route(req, res, url, body) {
       const used = new Set(rows('tickets').concat(rows('assets')).map(x => x.branch).filter(Boolean));
       const mine = stRows().filter(x => x.seedRun === run), gone = [], kept = [];
       for (const st of mine) { if (used.has(st.id)) { kept.push(st.id); continue; } const e = { op: 'del', doc: 'STATIONS', key: '', id: st.id, c: 'server' }; rev++; e.rev = rev; applyChange(e); record(e); gone.push(st.id); }
-      DB.audit({ at: Date.now(), by: user.username, role: user.role, op: 'rollback', doc: 'STATIONS', key: run, id: '', f: { removed: gone.length, keptBecauseUsed: kept.length } });
+      const rawGone = rows('SLDATA').filter(x => x.seedRun === run); for (const x of rawGone) { const e = { op: 'del', doc: 'SLDATA', key: '', id: x.id, c: 'server' }; rev++; e.rev = rev; applyChange(e); record(e); }
+      DB.audit({ at: Date.now(), by: user.username, role: user.role, op: 'rollback', doc: 'STATIONS', key: run, id: '', f: { removed: gone.length, keptBecauseUsed: kept.length, rawRemoved: rawGone.length } });
       await saved(); announce();
-      return json(200, { ok: true, removed: gone.length, kept });
+      return json(200, { ok: true, removed: gone.length, kept, rawRemoved: rawGone.length });
     }
+    if (b.mode === 'view') { const sheets = {}; for (const x of rows('SLDATA')) (sheets[x.sheet] || (sheets[x.sheet] = { no: x.sheetNo, rows: [] })).rows.push([x.row, x.vals]); for (const k of Object.keys(sheets)) sheets[k].rows.sort((a, c) => a[0] - c[0]); return json(200, { sheets }); }
     /* the file in the data folder wins; otherwise the copy that ships with the project is used */
     const own = path.join(DATA, 'All_business_Location.xlsx'), shipped = process.env.STATION_SEED_FILE || path.join(__dirname, 'seed', 'All_business_Location.xlsx'), file = fs.existsSync(own) ? own : shipped;
     if (!fs.existsSync(file)) return fail(404, 'The station list file was not found. Put All_business_Location.xlsx in ' + DATA + '.');
     const all = rows('customers'), want = b.customer ? all.filter(c => c.id === b.customer) : all.filter(c => String(c.name || '').trim().toUpperCase() === SEED.TARGET);
     if (want.length !== 1) return json(200, { error: want.length ? 'More than one customer has this name. Choose one.' : 'No customer is named ' + SEED.TARGET + '.', customers: want.map(c => ({ id: c.id, name: c.name, stations: (c.branches || []).length })) });
     const cust = want[0];
-    let pl; try { pl = SEED.plan(fs.readFileSync(file), stRows(), Array.isArray(cust.branches) ? cust.branches : [], cust); } catch (e) { return fail(400, 'The file could not be read: ' + e.message); }
-    const cap = a => a.slice(0, 200), summary = { customer: { id: cust.id, name: cust.name }, sheets: pl.sheets, add: pl.ok.length, skip: pl.skip.length, warn: pl.warn.length, err: pl.err.length, first: pl.ok.slice(0, 12).map(x => x.label), warnList: cap(pl.warn), skipList: cap(pl.skip), errList: cap(pl.err) };
+    let pl; try { pl = SEED.plan(fs.readFileSync(file), stRows(), Array.isArray(cust.branches) ? cust.branches : [], cust, new Set(rows('SLDATA').map(x => x.id))); } catch (e) { return fail(400, 'The file could not be read: ' + e.message); }
+    const cap = a => a.slice(0, 200), summary = { customer: { id: cust.id, name: cust.name }, sheets: pl.sheets, add: pl.ok.length, rawAdd: pl.raw.length, rawSheets: pl.rawSheets, skip: pl.skip.length, warn: pl.warn.length, err: pl.err.length, first: pl.ok.slice(0, 12).map(x => x.label), warnList: cap(pl.warn), skipList: cap(pl.skip), errList: cap(pl.err) };
     if (b.mode !== 'apply') return json(200, Object.assign({ preview: true }, summary));
     if (b.confirm !== 'IMPORT') return fail(400, 'Type IMPORT to confirm');
-    if (!pl.ok.length) return json(200, Object.assign({ ok: true, added: 0 }, summary));
+    if (!pl.ok.length && !pl.raw.length) return json(200, Object.assign({ ok: true, added: 0 }, summary));
     if (!BK) return fail(503, 'Backups are starting. Try again in a moment.');
     let bk; try { bk = await BK.run('before station load', user.username); } catch (e) { return fail(e.code === 409 ? 409 : 500, 'The backup before the load failed, so nothing was changed: ' + e.message); }
     if (!bk || !bk.ok) return fail(500, 'The backup before the load did not finish, so nothing was changed.');
-    const before = { stations: stRows().length, customers: all.length, tickets: rows('tickets').length, assets: rows('assets').length }, run = 'SEED-' + Date.now().toString(36);
+    const before = { sldata: rows('SLDATA').length, stations: stRows().length, customers: all.length, tickets: rows('tickets').length, assets: rows('assets').length }, run = 'SEED-' + Date.now().toString(36);
     for (const o of pl.ok) { const e = { op: 'row', doc: 'STATIONS', key: '', id: o.id, c: 'server', set: Object.assign({}, o.rec, { seedRun: run, at: Date.now() }), unset: [] }; rev++; e.rev = rev; applyChange(e); record(e); }
-    const after = { stations: stRows().length, customers: rows('customers').length, tickets: rows('tickets').length, assets: rows('assets').length };
-    DB.audit({ at: Date.now(), by: user.username, role: user.role, op: 'seed', doc: 'STATIONS', key: run, id: cust.id, f: { added: pl.ok.length, skipped: pl.skip.length, before, after } });
+    for (const o of pl.raw) { const e = { op: 'row', doc: 'SLDATA', key: '', id: o.id, c: 'server', set: Object.assign({}, o.rec, { seedRun: run, at: Date.now() }), unset: [] }; rev++; e.rev = rev; applyChange(e); record(e); }
+    const after = { sldata: rows('SLDATA').length, stations: stRows().length, customers: rows('customers').length, tickets: rows('tickets').length, assets: rows('assets').length };
+    DB.audit({ at: Date.now(), by: user.username, role: user.role, op: 'seed', doc: 'STATIONS', key: run, id: cust.id, f: { added: pl.ok.length, rawAdded: pl.raw.length, skipped: pl.skip.length, before, after } });
     await saved(); announce();
-    const okCounts = after.stations === before.stations + pl.ok.length && after.customers === before.customers && after.tickets === before.tickets && after.assets === before.assets;
+    const okCounts = after.stations === before.stations + pl.ok.length && after.sldata === before.sldata + pl.raw.length && after.customers === before.customers && after.tickets === before.tickets && after.assets === before.assets;
     return json(200, Object.assign({ ok: okCounts, run, added: pl.ok.length, before, after, backup: bk.records && bk.records.name }, summary));
   }
   if (p.startsWith('/api/backups')) {
