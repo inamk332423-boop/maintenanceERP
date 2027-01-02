@@ -110,7 +110,25 @@ function build(wb, ctx) {
     for (const r of o.rows) { const id = clean(r.ID); if (!id) continue; if (allExt.has('odoo:' + model + ':' + id)) row.same++; else { row.created++; if (row.missing.length < 300) row.missing.push({ id, name: first(r, tcols), date: first(r, ['Date', 'Order Date', 'Created on']).slice(0, 10) }); } }
     row.state = row.created ? row.created + ' not in ServicePro yet' : 'all already in ServicePro';
   }
-  for (const s of report.sheets) { report.totals.new += s.kind === 'new history list' ? s.created : 0; report.totals.changed += s.kind === 'new history list' ? s.changed : 0; report.totals.same += s.kind === 'new history list' ? s.same : 0; if (s.errors) report.ok = false; }
+  /* 4. inquiries (crm.lead) already imported on 30 Dec: ADD the fields that import did not carry (priority, tags, expected closing, lost reason).
+   *    Only fields that are still empty are filled; anything already on the record, or typed by staff, is never overwritten. */
+  { const sh = sheets['CRM Leads'];
+    if (sh) {
+      const o = X.objects(sh), PR = { low: 0, medium: 1, high: 2, 'very high': 3 }; const row = { sheet: 'CRM Leads (priority, tags and lost reason added to inquiries)', kind: 'adds missing fields only', key: 'leads', odoo: o.rows.length, active: null, expect: null, created: 0, changed: 0, same: 0, errors: 0, errList: [], state: 'ok' };
+      report.sheets.push(row);
+      for (const r of o.rows) {
+        const id = clean(r.ID); if (!id) continue; const e = 'odoo:crm.lead:' + id, ex = byExt.get('ERP|leads|' + e); if (!ex) continue;
+        const want = {}, d = ex.d;
+        const pr = PR[clean(r.Priority).toLowerCase()]; if (pr !== undefined && d.prio === undefined) want.prio = pr;
+        const tags = clean(r.Tags).split(',').map(x => x.trim()).filter(Boolean); if (tags.length && d.tags === undefined) want.tags = tags;
+        if (clean(r['Expected Closing']) && d.expClose === undefined) want.expClose = clean(r['Expected Closing']).slice(0, 10);
+        if (clean(r['Lost Reason']) && d.lostReason === undefined) want.lostReason = clean(r['Lost Reason']);
+        if (clean(r.Salesperson) && !d.salesperson) want.salesperson = clean(r.Salesperson);
+        if (!Object.keys(want).length) { row.same++; continue; }
+        row.changed++; ops.push({ doc: 'ERP', key: 'leads', id: ex.id, set: want, e, label: 'Inquiry ' + clean(r.Opportunity) });
+      }
+    } }
+  for (const s of report.sheets) { const w = s.kind === 'new history list' || s.kind === 'adds missing fields only'; report.totals.new += w ? s.created : 0; report.totals.changed += w ? s.changed : 0; report.totals.same += w ? s.same : 0; if (s.errors) report.ok = false; }
   const known = new Set([...NEW.map(n => n[0]), ...COVERED.map(c => c[0]), 'Journal Items', 'Sales Lines', 'Purchase Lines', 'Stock Moves', 'Chart of Accounts']);
   report.unlisted = wb.sheets.filter(s => !known.has(s.name)).map(s => s.name + ' (' + s.rows.length + ')');
   return { report, ops, expected };
