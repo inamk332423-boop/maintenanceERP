@@ -2288,6 +2288,12 @@ function brPin(b){return brHasPin(b)?pill(tr('Location saved'),'ok','check'):pil
 function brCard(b){return '<div class="card flat stack" style="gap:4px"><div class="row between wrap"><b>'+esc(b.name)+'</b>'+brPin(b)+'</div><div class="small">'+esc([b.address,b.city].filter(Boolean).join(', '))+'</div>'+((b.contact||b.phone)?'<div class="muted small">'+esc([b.contact,b.phone].filter(Boolean).join(' · '))+'</div>':'')+'<div class="row wrap">'+navBtns(b,' sm')+'</div></div>'}
 /* the code people see: the station number from the station list (BE-1004, PF-1); stations without one keep their own code. The saved id never changes. */
 function brShow(b){var n=String(b&&b.num||'').trim();return n?(/^\d+$/.test(n)?'BE-'+n:n):b.id}
+function brNorm(x){return String(x==null?'':x).toLowerCase().replace(/[^a-z0-9\u0600-\u06ff]+/g,'')}
+/* find stations from what was typed: a code with or without BE/dash/space (BE-1004, be 1004, 1004), a name, a city */
+function brMatches(brs,v){var q=brNorm(v);if(!q)return {exact:null,list:brs.slice()};
+ var ex=brs.filter(function(b){return [b.id,brShow(b),b.num,'be'+(b.num||''),b.name,brLabel(b)].some(function(x){return brNorm(x)===q})});
+ var list=brs.filter(function(b){return brNorm([b.id,brShow(b),b.num,b.name,b.city,b.region,b.address].join(' ')).indexOf(q)>=0||String(v).toLowerCase().split(/\s+/).every(function(t){return !t||brNorm([b.id,brShow(b),b.num,b.name,b.city,b.region,b.address].join(' ')).indexOf(brNorm(t))>=0})});
+ return {exact:ex.length===1?ex[0]:null,list:list}}
 function brLabel(b){return brShow(b)+' \u00b7 '+b.name}
 function brCode(){return 'BR-'+('000'+(brN++)).slice(-3)}
 function wizBranchField(w,c){var brs=brOf(c),sel=brFind(w.branchId);
@@ -2295,7 +2301,7 @@ function wizBranchField(w,c){var brs=brOf(c),sel=brFind(w.branchId);
  var val=w.brq!=null?w.brq:(sel?brLabel(sel):'');
  var nb=w.nb;
  var form=nb?'<div class="card flat stack" style="gap:8px"><h3 style="margin:0">'+tr('Add a branch for')+' '+esc(c.name)+'</h3><div class="formgrid"><div class="field"><label for="wb-name">'+tr('Station name')+' <span style="color:var(--crit)" aria-hidden="true">*</span></label><input type="text" id="wb-name" data-inp="wbn" data-f="name" value="'+esc(nb.name||'')+'" placeholder="Jeddah, Al Rawdah" autocomplete="off"></div><div class="field"><label for="wb-num">'+tr('Station number')+'</label><input type="text" id="wb-num" data-inp="wbn" data-f="num" value="'+esc(nb.num||'')+'" autocomplete="off"></div><div class="field"><label for="wb-city">'+tr('City')+' <span style="color:var(--crit)" aria-hidden="true">*</span></label><input type="text" id="wb-city" data-inp="wbn" data-f="city" value="'+esc(nb.city||'')+'" autocomplete="off"></div><div class="field"><label for="wb-map">'+tr('Location (Google Maps link)')+'</label><input type="text" id="wb-map" data-inp="wbn" data-f="mapUrl" value="'+esc(nb.mapUrl||'')+'" placeholder="https://www.google.com/maps/@21.54,39.17,17z" autocomplete="off"></div><div class="field"><label for="wb-contact">'+tr('Contact person')+'</label><input type="text" id="wb-contact" data-inp="wbn" data-f="contact" value="'+esc(nb.contact||'')+'" autocomplete="off"></div><div class="field"><label for="wb-phone">'+tr('Contact person\'s phone')+'</label><input type="text" id="wb-phone" data-inp="wbn" data-f="phone" value="'+esc(nb.phone||'')+'" placeholder="+966 5x xxx xxxx" autocomplete="off"></div></div>'+(nb.err?'<div class="small" role="alert" style="color:var(--crit)">'+tr(nb.err)+'</div>':'')+'<div class="row wrap"><button type="button" class="btn pri" data-act="wbSave">'+tr('Save branch')+'</button><button type="button" class="btn" data-act="wbCancel">'+tr('Cancel')+'</button></div></div>':'';
- return '<div class="field"><label for="wz-branch">'+tr('Branch')+(brs.length?' <span style="color:var(--crit)" aria-hidden="true">*</span>':' ('+tr('optional')+')')+'</label><div class="row" style="gap:8px;flex-wrap:wrap"><input type="text" id="wz-branch" list="wz-brs" data-chg="wizbr" value="'+esc(val)+'" placeholder="'+tr(brs.length?'Type the branch name, city or code':'No branches yet. Add one, or leave it empty.')+'" autocomplete="off" style="flex:1;min-width:220px">'+(nb?'':'<button type="button" class="btn" data-act="wbNew">'+ic('plus')+tr('Add branch')+'</button>')+'</div>'+dl+(w.brErr?'<span class="small" role="alert" style="color:var(--crit)">'+tr(w.brErr)+'</span>':'')+'</div>'+form+(sel?brCard(sel):'')}
+ return '<div class="field"><label for="wz-branch">'+tr('Branch')+' ('+tr('optional')+')'+'</label><div class="row" style="gap:8px;flex-wrap:wrap"><input type="text" id="wz-branch" list="wz-brs" data-chg="wizbr" value="'+esc(val)+'" placeholder="'+tr(brs.length?'Type the station code, number, name or city':'No branches yet. Add one, or leave it empty.')+'" autocomplete="off" style="flex:1;min-width:220px">'+(nb?'':'<button type="button" class="btn" data-act="wbNew">'+ic('plus')+tr('Add branch')+'</button>')+'</div>'+(brs.length?'<select id="wz-brsel" data-chg="wizbrsel" aria-label="'+tr('Choose a branch from the list')+'" style="margin-top:6px"><option value="">'+tr('Choose a branch from the list (optional)')+'</option>'+brs.slice(0,400).map(function(b){return '<option value="'+esc(b.id)+'"'+(w.branchId===b.id?' selected':'')+'>'+esc(brLabel(b)+(b.city?' \u00b7 '+b.city:''))+'</option>'}).join('')+'</select>':'')+dl+(w.brErr?'<span class="small" role="alert" style="color:var(--crit)">'+tr(w.brErr)+'</span>':'')+'</div>'+form+(sel?brCard(sel):'')}
 function brRows(c){var q=(state.bq||'').trim().toLowerCase();
  var list=brOf(c).filter(function(b){return !q||(b.name+' '+b.city+' '+(b.region||'')+' '+(b.address||'')+' '+(b.contact||'')).toLowerCase().indexOf(q)>=0});
  if(!list.length)return '<tr><td colspan="6"><div class="empty">'+tr(brOf(c).length?'No branch matches.':'No branches yet. Add the first one, or import them from Excel.')+'</div></td></tr>';
@@ -5551,7 +5557,7 @@ A.wizNext=function(){var w=state.wiz;
   if(!mine.length)w.assetId='__new';else if(w.assetId&&w.assetId!=='__new'&&!mine.some(function(a){return a.id===w.assetId}))w.assetId='';
   w.step=2;render();return}
  if(w.step===2){
-  if(brOf(wizCustObj(w)).length&&!w.branchId){toast(tr('Select the branch.'));return}
+  if(w.brErr&&!w.branchId){toast(tr(w.brErr));return}
   if(!w.assetId){toast(tr('Select the equipment.'));return}
   if(w.assetId==='__new'&&(w.na.name.trim().length<2||w.na.site.trim().length<2)){toast(tr('Enter the equipment name and its site.'));return}
   w.step=3;render();return}
@@ -5798,10 +5804,13 @@ A.tlocSave=function(){var f=state.tloc;if(!f||!brValidPin(f.lat,f.lng)){toast(tr
  state.tloc=null;toast(tr('Customer location updated. The office is notified.'));render()};
 /* job sheet: pick a branch by typing its name, city or code, or add one on the spot */
 C.wizbr=function(el){var w=state.wiz;if(!w)return;var c=wizCustObj(w),brs=brOf(c),v=el.value.trim(),was=w.branchId,m=null,arr=[];
- if(v){var code=v.split(' \u00b7 ')[0].trim().toUpperCase();m=brs.find(function(b){return b.id.toUpperCase()===code||brShow(b).toUpperCase()===code})||null;
-  if(!m){var q=v.toLowerCase();arr=brs.filter(function(b){return (b.id+' '+brShow(b)+' '+(b.num||'')+' '+b.name+' '+b.city+' '+(b.region||'')+' '+(b.address||'')).toLowerCase().indexOf(q)>=0});if(arr.length===1)m=arr[0]}}
+ if(v){var r=brMatches(brs,v);arr=r.list;m=r.exact||(arr.length===1?arr[0]:null)}
  w.branchId=m?m.id:'';if(m)w.nb=null;w.brq=m?brLabel(m):v;w.brErr=(!m&&v)?(arr.length>1?'More than one branch matches. Pick one from the list.':'No branch matches. Check the name or code, or add a new branch.'):'';
  if(w.branchId!==was)w.assetId='';render()};
+C.wizbrsel=function(el){var w=state.wiz;if(!w||!el.value)return;C.wizbr({value:el.value})};
+(function(){var tm=0;root.addEventListener('input',function(e){var el=e.target.closest('#wz-branch');if(!el||!state.wiz)return;var w=state.wiz,c=wizCustObj(w),brs=brOf(c),r=brMatches(brs,el.value),sel=$('#wz-brsel');
+ if(sel){var cur=r.exact?r.exact.id:'';sel.innerHTML='<option value="">'+(el.value.trim()?(r.list.length+' '+tr('matching branches')):tr('Choose a branch from the list (optional)'))+'</option>'+r.list.slice(0,400).map(function(b){return '<option value="'+esc(b.id)+'"'+(cur===b.id?' selected':'')+'>'+esc(brLabel(b)+(b.city?' \u00b7 '+b.city:''))+'</option>'}).join('')}
+ clearTimeout(tm);if(r.exact){tm=setTimeout(function(){var i=$('#wz-branch');if(i&&state.wiz===w&&brMatches(brOf(wizCustObj(w)),i.value).exact===r.exact)C.wizbr({value:r.exact.id})},700)}})})();
 A.stxPick=function(){var e=$('#stxin');if(e){e.value='';e.click()}};
 C.stxfile=function(el){var f=el.files&&el.files[0];if(f)stxRead(f)};
 A.stxCancel=function(){state.stx=null;render()};

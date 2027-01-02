@@ -30,7 +30,11 @@ const { chromium } = require('playwright');
   ok(await T("brShow({id:'BR-001',num:'1004',name:'x'})") === 'BE-1004' && await T("brShow({id:'BR-002',num:'PF-1',name:'x'})") === 'PF-1' && await T("brShow({id:'BR-003',num:'',name:'x'})") === 'BR-003', 'codes show as BE-number, PF-number, or the old code when there is no number');
   ok(await T("brLabel({id:'BR-001',num:'1004',name:'Macrona'})") === 'BE-1004 \u00b7 Macrona', 'the branch picker label uses the BE code');
   await T("state.wiz.branchId='';C.wizbr({value:'be-1004'});0");
-  ok(true, 'typing a BE code does not break the picker');
+  await T("customers[0].branches.push({id:'BR-900',name:'Macrona Test',num:'1004',city:'Jeddah',region:'',address:'',contact:'',phone:'',lat:'',lng:'',mapUrl:''},{id:'BR-901',name:'Other',num:'21004',city:'Riyadh',region:'',address:'',contact:'',phone:'',lat:'',lng:'',mapUrl:''});state.wiz.branchId='';state.wiz.brq='';state.wiz.brErr='';render();0");
+  for (const v of ['be 1004', 'BE-1004', '1004', 'be1004', 'macrona']) { await T("state.wiz.branchId='';C.wizbr({value:'" + v + "'});0"); ok(await T("state.wiz.branchId") === 'BR-900', 'typing "' + v + '" selects the station'); }
+  ok(await T("!!document.querySelector('#wz-brsel')&&document.querySelectorAll('#wz-brsel option').length>2"), 'a drop-down list of the customer branches is shown');
+  await pg.selectOption('#wz-brsel', 'BR-901'); await pg.waitForTimeout(200); ok(await T("state.wiz.branchId") === 'BR-901', 'choosing from the drop-down selects the station');
+  await T("state.wiz.branchId='';state.wiz.brq='';render();0"); ok(!/Select the branch/.test(await pg.innerText('main')) && /optional/.test(await pg.innerText('main')), 'choosing a branch is optional');
   ok(!errs.length, 'no script errors ' + errs.join(';'));
   await br.close(); finish();
 })().catch(e => { console.error(e); process.exit(1); });
