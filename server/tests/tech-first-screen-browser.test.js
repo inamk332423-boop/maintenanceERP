@@ -6,7 +6,7 @@ const fs = require('fs'), path = require('path');
 const H = require('./harness')('sp-tfs-'); const { TMP, ROOT, start, ready, ok, finish, sleep } = H;
 const { chromium, devices } = require('playwright');
 (async () => {
-  const web = path.join(TMP, 'web'); fs.mkdirSync(web); fs.copyFileSync(path.join(ROOT, 'index.html'), path.join(web, 'index.html'));
+  const web = path.join(TMP, 'web'); fs.mkdirSync(web); const src = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8'), ii = src.lastIndexOf('})();'); fs.writeFileSync(path.join(web, 'index.html'), src.slice(0, ii) + 'window.__t=function(c){return eval(c)};\n' + src.slice(ii));
   const s = start(web, { DEMO_USERS: '1' }); await ready(s); const url = 'http://127.0.0.1:' + s.my + '/';
   const br = await chromium.launch();
   const actx = await br.newContext({ viewport: { width: 1300, height: 850 } }), ap = await actx.newPage();
@@ -26,6 +26,11 @@ const { chromium, devices } = require('playwright');
   ok(await pg.evaluate(() => document.body.classList.contains('techapp')), 'reopening the app draws the phone layout from the first draw');
   const head = await pg.evaluate(() => { const h = document.querySelector('.ph-head'); return h ? h.offsetHeight : 0; });
   ok(head >= 44, 'the Signed in as bar keeps its height (' + head + ')');
+  /* a long name on a narrow Android phone must not run under the bell and Online buttons */
+  await pg.setViewportSize({ width: 360, height: 780 });
+  await pg.evaluate("__t(\"techs.forEach(function(t){if(t.id===state.techId)t.name='Farrukh Ali Muhammad Zahid Mahmood'});render();0\")");
+  const ov = await pg.evaluate(() => { const hd = document.querySelector('.ph-head'), h2 = document.querySelector('.thname h2'); return { head: hd.scrollWidth > hd.clientWidth, h2: h2 ? h2.scrollWidth > h2.clientWidth : false }; });
+  ok(!ov.head && !ov.h2, 'on a 360 px phone a long name is shortened with "..." and the greeting is not cut (' + JSON.stringify(ov) + ')');
   ok(!errs.length, 'no script errors ' + errs.join(';'));
   await br.close(); finish();
 })().catch(e => { console.error(e); process.exit(1); });
