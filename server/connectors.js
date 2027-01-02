@@ -87,6 +87,19 @@ module.exports = function start(api) {
     api.apply([{ op: 'row', doc: 'customers', key: '', id, set: { id, name, contact: '', phone: '', type: 'B2B' } }]);
     return id;
   }
+  /* the branch a request is about, by BE# (BE-1004, BE 1004, or just 1004 in the site box). Never a guess: none, several or a closed station leaves it for the office. */
+  function beCodes(txt) { const o = new Set(); String(txt || '').replace(/\bBE[\s#:.\-_]*0*(\d{3,5})\b/gi, (m, n) => o.add(n)); String(txt || '').replace(/\bPF[\s#:.\-_]*0*(\d{1,3})\b/gi, (m, n) => o.add('PF-' + n)); return [...o]; }
+  function findBranch(custId, r) {
+    let codes = beCodes(r.site); if (!codes.length) { const m = /^\s*0*(\d{3,5})\s*$/.exec(r.site || ''); if (m) codes = [m[1]]; }
+    if (!codes.length) codes = beCodes([r.title, r.desc].join(' '));
+    if (!codes.length) return { need: '' };
+    if (codes.length > 1) return { need: 'several', codes };
+    const code = codes[0], c = row('customers', '', custId), pool = (c && Array.isArray(c.d.branches) ? c.d.branches : []).concat(listIds('STATIONS').filter(([, d]) => d.cust === custId).map(([, d]) => d));
+    const hit = pool.filter(b => String(b.be || '') === 'BE-' + code || (!b.be && String(b.num || '') === code));
+    const open = hit.filter(b => !b.closed);
+    if (open.length === 1) return { branch: open[0].id, be: /^PF-/.test(code) ? code : 'BE-' + code };
+    return { need: open.length > 1 ? 'several' : hit.length ? 'closed' : 'none', codes };
+  }
   function nextJobNo() {
     const v = row('nums', 'woN'); let n = v && typeof v.d === 'number' ? v.d : 0;
     for (const [id] of listIds('tickets')) { const m = /^JS(\d+)$/.exec(id); if (m) n = Math.max(n, +m[1] + 1); }
@@ -98,13 +111,13 @@ module.exports = function start(api) {
     const sk = portal.id + '|' + r.ref;
     if (SEEN[sk]) return null;
     const cust = ensureCustomer(portal), n = nextJobNo(), id = 'JS' + ('000' + n).slice(-3), when = r.date || new Date();
-    const title = (r.title + (r.site ? ' - ' + r.site : '')).slice(0, 140);
+    const title = (r.title + (r.site ? ' - ' + r.site : '')).slice(0, 140), bm = findBranch(cust, r);
     const t = {
       id, title, cust, asset: null, pri: r.pri, type: portal.jobType || 'Breakdown', status: 'new', tech: null, start: null,
       date: isoDay(new Date()), dur: 2, slaAt: Date.now() + (r.pri === 'urgent' ? 4 : r.pri === 'high' ? 8 : 24) * 3600000,
       parts: [], photos: {}, local: null,
-      events: [{ at: new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }), k: 'Created from ' + portal.name + ' request ' + r.ref, v: '' }],
-      portal: portal.name, portalRef: r.ref, portalAt: when.getTime(), portalNote: [r.desc, r.who && ('Requested by ' + r.who), r.phone && ('Phone ' + r.phone), r.site && ('Site ' + r.site), r.amount && ('Amount ' + r.amount)].filter(Boolean).join('\n')
+      events: [{ at: new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }), k: 'Created from ' + portal.name + ' request ' + r.ref, v: '' }].concat(bm.branch ? [{ at: new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }), k: 'Branch ' + bm.be + ' linked from the request', v: '' }] : []),
+      branch: bm.branch || '', branchBy: bm.branch ? 'BE#' : '', branchNeed: bm.need || '', portal: portal.name, portalRef: r.ref, portalAt: when.getTime(), portalNote: [r.desc, r.who && ('Requested by ' + r.who), r.phone && ('Phone ' + r.phone), r.site && ('Site ' + r.site), r.amount && ('Amount ' + r.amount)].filter(Boolean).join('\n')
     };
     api.apply([{ op: 'row', doc: 'tickets', key: '', id, set: t, isNew: true }]);
     SEEN[sk] = { job: id, at: Date.now() }; api.saveSeen();

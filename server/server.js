@@ -691,6 +691,47 @@ async function route(req, res, url, body) {
       await saved(); announce();
       return json(200, { ok: true, removed: gone.length, kept, rawRemoved: rawGone.length });
     }
+    if (/^be-/.test(String(b.mode || ''))) {
+      const BE = require('./be-link'), raw = rows('SLDATA').map(x => ({ sheet: x.sheet, row: x.row, vals: x.vals || [] }));
+      const all = rows('customers'), want = b.customer ? all.filter(c => c.id === b.customer) : all.filter(c => String(c.name || '').trim().toUpperCase() === SEED.TARGET);
+      if (want.length !== 1) return json(200, { error: want.length ? 'More than one customer has this name. Choose one.' : 'No customer is named ' + SEED.TARGET + '.' });
+      const cust = want[0], nested = Array.isArray(cust.branches) ? cust.branches : [], mine = stRows().filter(x => x.cust === cust.id);
+      const jobs = {}; for (const t of rows('tickets')) if (t.branch) jobs[t.branch] = (jobs[t.branch] || 0) + 1;
+      const counts = () => ({ branches: (Array.isArray((rows('customers').find(c => c.id === cust.id) || {}).branches) ? rows('customers').find(c => c.id === cust.id).branches.length : 0) + stRows().filter(x => x.cust === cust.id).length, customers: rows('customers').length, tickets: rows('tickets').length, assets: rows('assets').length });
+      if (b.mode === 'be-rollback') {
+        const run = String(b.run || ''); if (!/^BE-[a-z0-9]+$/.test(run)) return fail(400, 'Give the run to roll back');
+        const before = counts(); let n = 0;
+        for (const st of mine.filter(x => x.beRun === run)) { const un = ['be', 'beRun', 'beAt'].concat(st.beClosed ? ['closed', 'closedOn', 'beClosed'] : []); const e = { op: 'row', doc: 'STATIONS', key: '', id: st.id, c: 'server', set: {}, unset: un }; rev++; e.rev = rev; applyChange(e); record(e); n++; }
+        if (nested.some(x => x.beRun === run)) { const nb = nested.map(x => { if (x.beRun !== run) return x; const y = Object.assign({}, x); delete y.be; delete y.beRun; delete y.beAt; if (y.beClosed) { delete y.closed; delete y.closedOn; delete y.beClosed; } return y; }); const e = { op: 'row', doc: 'customers', key: '', id: cust.id, c: 'server', set: { branches: nb }, unset: [] }; rev++; e.rev = rev; applyChange(e); record(e); n += nested.filter(x => x.beRun === run).length; }
+        DB.audit({ at: Date.now(), by: user.username, role: user.role, op: 'be-rollback', doc: 'STATIONS', key: run, id: cust.id, f: { undone: n } });
+        await saved(); announce(); return json(200, { ok: true, undone: n, before, after: counts() });
+      }
+      if (!raw.length) return json(200, { error: 'The station list data is not on the server yet. Use Load station list from the server first.' });
+      const bl = nested.map(x => ({ b: x, where: 'nested' })).concat(mine.map(x => ({ b: x, where: 'station' }))), pl = BE.plan(bl, raw, jobs);
+      const rep = { customer: { id: cust.id, name: cust.name }, branches: bl.length, codes: pl.codes, has: pl.has, exactN: pl.exact.length, exactFirst: pl.exact.slice(0, 12), byName: pl.exact.filter(x => x.how === 'name'), unclear: pl.unclear, none: pl.none.slice(0, 300), noneN: pl.none.length, close: pl.close.slice(0, 300), closeN: pl.close.length };
+      if (b.mode === 'be-report') return json(200, Object.assign({ report: true }, rep));
+      if (b.mode !== 'be-apply') return fail(400, 'Unknown mode');
+      if (b.confirm !== 'IMPORT') return fail(400, 'Type IMPORT to confirm');
+      const accept = b.accept && typeof b.accept === 'object' ? b.accept : {}, tag = new Map();
+      for (const x of pl.exact) tag.set(x.id, x.be);
+      for (const u of pl.unclear) { const v = String(accept[u.id] || ''); if (v && u.cands.some(c => c.be === v)) tag.set(u.id, v); }
+      const codes = BE.codeMap(raw), run = 'BE-' + Date.now().toString(36), now = Date.now(), plans = [];
+      const touch = (x, be) => { const c = codes.get(String(be).slice(3)), set = {}; if (!x.be) { set.be = be; set.beRun = run; set.beAt = now; } if (c && c.closed && !x.closed) { set.closed = true; if (c.closedOn) set.closedOn = c.closedOn; set.beClosed = true; if (!set.beRun) { set.beRun = run; set.beAt = now; } } return Object.keys(set).length ? set : null; };
+      for (const x of mine) { const be = x.be || tag.get(x.id); if (!be) continue; const set = touch(x, be); if (set) plans.push({ st: x, set }); }
+      const nestedSet = new Map(); for (const x of nested) { const be = x.be || tag.get(x.id); if (!be) continue; const set = touch(x, be); if (set) nestedSet.set(x.id, set); }
+      if (!plans.length && !nestedSet.size) return json(200, Object.assign({ ok: true, tagged: 0 }, rep));
+      if (!BK) return fail(503, 'Backups are starting. Try again in a moment.');
+      let bk; try { bk = await BK.run('before BE# link', user.username); } catch (e) { return fail(e.code === 409 ? 409 : 500, 'The backup failed, so nothing was changed: ' + e.message); }
+      if (!bk || !bk.ok) return fail(500, 'The backup did not finish, so nothing was changed.');
+      const before = counts();
+      for (const pn of plans) { const e = { op: 'row', doc: 'STATIONS', key: '', id: pn.st.id, c: 'server', set: pn.set, unset: [] }; rev++; e.rev = rev; applyChange(e); record(e); }
+      if (nestedSet.size) { const nb = nested.map(x => nestedSet.has(x.id) ? Object.assign({}, x, nestedSet.get(x.id)) : x), e = { op: 'row', doc: 'customers', key: '', id: cust.id, c: 'server', set: { branches: nb }, unset: [] }; rev++; e.rev = rev; applyChange(e); record(e); }
+      const after = counts(), tagged = plans.filter(x => x.set.be).length + [...nestedSet.values()].filter(x => x.be).length, closedN = plans.filter(x => x.set.closed).length + [...nestedSet.values()].filter(x => x.closed).length;
+      DB.audit({ at: Date.now(), by: user.username, role: user.role, op: 'be-link', doc: 'STATIONS', key: run, id: cust.id, f: { tagged, closed: closedN, before, after } });
+      await saved(); announce();
+      const same = after.branches === before.branches && after.customers === before.customers && after.tickets === before.tickets && after.assets === before.assets;
+      return json(200, Object.assign({ ok: same, run, tagged, closedN, before, after, backup: bk.records && bk.records.name }, rep));
+    }
     if (b.mode === 'view') { const sheets = {}; for (const x of rows('SLDATA')) (sheets[x.sheet] || (sheets[x.sheet] = { no: x.sheetNo, rows: [] })).rows.push([x.row, x.vals]); for (const k of Object.keys(sheets)) sheets[k].rows.sort((a, c) => a[0] - c[0]); return json(200, { sheets }); }
     /* the file in the data folder wins; otherwise the copy that ships with the project is used */
     const own = path.join(DATA, 'All_business_Location.xlsx'), shipped = process.env.STATION_SEED_FILE || path.join(__dirname, 'seed', 'All_business_Location.xlsx'), file = fs.existsSync(own) ? own : shipped;

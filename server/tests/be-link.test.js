@@ -1,0 +1,57 @@
+'use strict';
+/* BE# on every branch, closed stations hidden, portal requests matched by BE#. Nothing is deleted, merged or duplicated.
+   node server/tests/be-link.test.js */
+const path = require('path');
+const H = require('./harness')('sp-be-'); const { TMP, DATA, WEBS, start, api, ready, stop, ok, finish } = H;
+const book = require('./seed-book');
+(async () => {
+  const s = start(WEBS[0], { BACKUP_HOUR: '23', MONGODUMP_BIN: 'none-installed', STATION_SEED_FILE: path.join(TMP, 'none.xlsx') }); await ready(s);
+  const tk = (await api(s, '/api/login', { username: 'admin', password: 'Test#Admin2026' })).token, post = (p, b) => api(s, p, b, tk), get = p => api(s, p, null, tk);
+  const rows = async doc => { const st = await get('/api/state'); const d = st.docs[doc]; return d && d.rows && d.rows[''] ? d.rows[''].map(r => Object.assign({ id: r.id }, r.d)) : []; };
+  const NB = n => ({ id: 'BR-' + n, name: '', num: '', city: 'X', region: '', address: '', contact: '', phone: '', lat: '', lng: '', mapUrl: '' });
+  const nested = [Object.assign(NB('001'), { name: 'Dammam Station', num: '' }), Object.assign(NB('002'), { name: 'Sfarsi' }), Object.assign(NB('003'), { name: 'Unknown Place' }), Object.assign(NB('004'), { name: 'Mezan Branch' })];
+  await post('/api/push', { client: 'T', changes: [{ op: 'row', doc: 'customers', key: '', id: 'C-OD45', isNew: 1, set: { id: 'C-OD45', name: 'PETROMIN EXPRESS CAR SERVICES COMPANY', branches: nested }, unset: [] }, { op: 'row', doc: 'tickets', key: '', id: 'T-1', isNew: 1, set: { id: 'T-1', branch: 'BE-1147' }, unset: [] }] });
+  let r = await post('/api/seed/stations', { mode: 'be-report' }); ok(/not on the server yet/.test(r.error || ''), 'before the station list is loaded it says so');
+  await book(path.join(DATA, 'All_business_Location.xlsx'), true);
+  r = await post('/api/seed/stations', { mode: 'apply', confirm: 'IMPORT' }); ok(r.ok && r.after.sldata > 0, 'the station list is loaded (' + r.after.stations + ' stations)');
+  await post('/api/push', { client: 'T', changes: [{ op: 'del', doc: 'STATIONS', key: '', id: 'BE-1105' }] });
+  const nSt = (await rows('STATIONS')).length, cust0 = (await rows('customers'))[0], before = JSON.stringify((await rows('STATIONS')).map(x => [x.id, x.name]).sort());
+  r = await post('/api/seed/stations', { mode: 'be-report' });
+  ok(r.report && r.branches === nSt + 4 && r.exactN === nSt - 1, 'report: every BE-coded station matches its own BE# (not PF or Nissan), plus Sfarsi by name (' + r.exactN + ' exact of ' + r.branches + ')');
+  const un = r.unclear.map(u => u.id).sort().join(','); ok(un === 'BR-001,BR-004', 'the two unclear names are reported, not guessed (' + un + ')');
+  const u1 = r.unclear.find(u => u.id === 'BR-001'); ok(u1.cands[0].be === 'BE-1018' && /BE-1018|DAMMAM/i.test(u1.cands[0].dup), 'the report says this station is already loaded as BE-1018');
+  ok(r.none.some(x => x.id === 'BR-003') && r.none.some(x => x.id === 'PF-1'), 'a branch with no similar station, and a refuel station, are listed as no match');
+  ok(r.byName.length === 1 && r.byName[0].id === 'BR-002' && r.closeN === 1 && r.close[0].id === 'BR-002', 'the older branch matched by name is listed, and only it still needs the closed mark (' + r.closeN + ')');
+  ok(JSON.stringify(await rows('STATIONS').then(a => a.map(x => [x.id, x.name]).sort())) === before && (await rows('STATIONS')).every(x => !x.be), 'the report writes nothing');
+  r = await post('/api/seed/stations', { mode: 'be-apply' }); ok(!!r.error, 'saving without typing IMPORT is refused');
+  r = await post('/api/seed/stations', { mode: 'be-apply', confirm: 'IMPORT', accept: { 'BR-001': 'BE-1018', 'BR-004': 'BE-9999' } });
+  ok(r.ok === true && r.before.branches === r.after.branches && r.before.tickets === r.after.tickets && r.before.customers === r.after.customers, 'saved; branch, job and customer counts are the same before and after (' + JSON.stringify(r.after) + ')');
+  ok(!!r.backup, 'a backup was taken first');
+  const st = await rows('STATIONS'), c1 = (await rows('customers'))[0], nb = id => c1.branches.find(b => b.id === id);
+  ok(st.length === nSt && c1.branches.length === 4, 'no branch was added or removed');
+  ok(st.find(x => x.id === 'BE-1004').be === 'BE-1004' && st.filter(x => /^\d+$/.test(x.num)).length > 5 && st.filter(x => /^\d+$/.test(x.num)).every(x => x.be === 'BE-' + x.num), 'every loaded station has its BE#');
+  ok(nb('BR-002').be === 'BE-1105' && nb('BR-002').closed === true && nb('BR-002').closedOn === '2015-04-19', 'the older branch found by name gets BE-1105 and is marked closed with its date');
+  ok(nb('BR-001').be === 'BE-1018' && !nb('BR-001').closed, 'an unclear match saves only because the office chose it');
+  ok(!nb('BR-004').be && !nb('BR-003').be, 'a choice that is not a candidate, and a branch with no match, stay untouched');
+  ok(st.find(x => x.id === 'BE-1152').closed === true && st.find(x => x.id === 'BE-1152').be === 'BE-1152', 'a closed station keeps its closed mark');
+  ok(nb('BR-001').name === 'Dammam Station' && nb('BR-002').city === 'X', 'the other fields of an older branch are not changed');
+  const r2 = await post('/api/seed/stations', { mode: 'be-apply', confirm: 'IMPORT' }); ok(r2.tagged === 0, 'running it again changes nothing');
+  /* portal requests */
+  const cp = await post('/api/connectors', { name: 'Petromin Portal', customer: 'PETROMIN EXPRESS CAR SERVICES COMPANY' }); const key = (await get('/api/connectors')).portals.find(p => p.id === cp.id).key;
+  const send = (ref, site, extra) => fetch('http://127.0.0.1:' + s.my + '/api/inbound/' + cp.id, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Portal-Key': key }, body: JSON.stringify(Object.assign({ reference: ref, title: 'AC fault', site }, extra || {})) }).then(x => x.json());
+  await send('R1', 'BE-1004'); await send('R2', '1018'); await send('R3', 'be 1147 Mezan'); await send('R4', 'BE-1004 / BE-1018'); await send('R5', 'BE-1152'); await send('R6', 'BE-7777'); await send('R7', 'Macrona'); await send('R8', 'Head office', { description: 'please check BE#1008 now' });
+  const tk2 = await rows('tickets'), by = ref => tk2.find(t => t.portalRef === ref);
+  ok(by('R1').branch === 'BE-1004' && by('R1').branchBy === 'BE#' && by('R1').events.some(e => /BE-1004 linked/.test(e.k)), 'R1: BE-1004 in the site box links the branch');
+  ok(by('R2').branch === '' && by('R2').branchNeed === 'several', 'R2: two branches carry BE-1018 (the office accepted the duplicate), so it is not guessed');
+  ok(by('R3').branch === 'BE-1147', 'R3: "be 1147 Mezan" links the branch');
+  ok(by('R4').branch === '' && by('R4').branchNeed === 'several', 'R4: two BE# in one request are not guessed');
+  ok(by('R5').branch === '' && by('R5').branchNeed === 'closed', 'R5: a closed station is not linked to a new request');
+  ok(by('R6').branch === '' && by('R6').branchNeed === 'none', 'R6: an unknown BE# is left for the office');
+  ok(by('R7').branch === '' && by('R7').branchNeed === '', 'R7: no BE# at all, nothing is guessed');
+  ok(by('R8').branch === 'BE-1008' || by('R8').branchNeed === 'none', 'R8: a BE# in the description is read when the site box has none');
+  const rb = await post('/api/seed/stations', { mode: 'be-rollback', run: r.run });
+  ok(rb.ok && rb.before.branches === rb.after.branches, 'rollback keeps every branch');
+  const st3 = await rows('STATIONS'), c3 = (await rows('customers'))[0];
+  ok(st3.every(x => !x.be && !x.beRun) && c3.branches.every(b => !b.be && !b.closed) && st3.find(x => x.id === 'BE-1152').closed === true, 'rollback removes only what that run added (BE# and closed marks), not the closed stations loaded from the file');
+  await stop(s); finish();
+})().catch(e => { console.error(e); process.exit(1); });
