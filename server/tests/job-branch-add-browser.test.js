@@ -32,8 +32,14 @@ const { chromium } = require('playwright');
   await T("state.wiz.branchId='';C.wizbr({value:'be-1004'});0");
   await T("customers[0].branches.push({id:'BR-900',name:'Macrona Test',num:'1004',city:'Jeddah',region:'',address:'',contact:'',phone:'',lat:'',lng:'',mapUrl:''},{id:'BR-901',name:'Other',num:'21004',city:'Riyadh',region:'',address:'',contact:'',phone:'',lat:'',lng:'',mapUrl:''});state.wiz.branchId='';state.wiz.brq='';state.wiz.brErr='';render();0");
   for (const v of ['be 1004', 'BE-1004', '1004', 'be1004', 'macrona']) { await T("state.wiz.branchId='';C.wizbr({value:'" + v + "'});0"); ok(await T("state.wiz.branchId") === 'BR-900', 'typing "' + v + '" selects the station'); }
-  ok(await T("!!document.querySelector('#wz-brsel')&&document.querySelectorAll('#wz-brsel option').length>2"), 'a drop-down list of the customer branches is shown');
-  await pg.selectOption('#wz-brsel', 'BR-901'); await pg.waitForTimeout(200); ok(await T("state.wiz.branchId") === 'BR-901', 'choosing from the drop-down selects the station');
+  ok(await T("!document.querySelector('#wz-brsel')&&document.querySelectorAll('#wz-branch').length===1"), 'there is one Branch field, not two');
+  await T("state.wiz.branchId='';state.wiz.brq='';render();0"); await pg.click('#wz-branch'); await pg.waitForTimeout(200);
+  ok(await T("document.querySelectorAll('#wz-brpanel button').length") >= 3, 'clicking the field shows the customer branches as a list');
+  await pg.fill('#wz-branch', '1004'); await pg.waitForTimeout(150);
+  ok(await T("document.querySelectorAll('#wz-brpanel button').length") === 2 && /BE-1004/.test(await pg.innerText('#wz-brpanel')), 'typing part of a code narrows the list (1004 also matches 21004)');
+  await pg.fill('#wz-branch', 'be 1004'); await pg.waitForTimeout(1100); ok(await T("state.wiz.branchId") === 'BR-900', 'typing a full code selects the station on its own');
+  await T("state.wiz.branchId='';state.wiz.brq='';render();0"); await pg.click('#wz-branch'); await pg.waitForTimeout(150); await pg.click('#wz-brpanel button[data-id=BR-901]'); await pg.waitForTimeout(200);
+  ok(await T("state.wiz.branchId") === 'BR-901', 'clicking a branch in the list selects it');
   await T("state.wiz.branchId='';state.wiz.brq='';render();0"); ok(!/Select the branch/.test(await pg.innerText('main')) && /optional/.test(await pg.innerText('main')), 'choosing a branch is optional');
   ok(!errs.length, 'no script errors ' + errs.join(';'));
   await br.close(); finish();
