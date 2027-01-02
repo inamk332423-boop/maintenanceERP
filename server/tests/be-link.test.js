@@ -50,7 +50,7 @@ const book = require('./seed-book');
   ok(by('R4').branch === '' && by('R4').branchNeed === 'several', 'R4: two BE# in one request are not guessed');
   ok(by('R5').branch === '' && by('R5').branchNeed === 'closed', 'R5: a closed station is not linked to a new request');
   ok(by('R6').branch === '' && by('R6').branchNeed === 'none', 'R6: an unknown BE# is left for the office');
-  ok(by('R7').branch === '' && by('R7').branchNeed === '', 'R7: no BE# at all, nothing is guessed');
+  ok(by('R7').branch === '' && by('R7').branchNeed === 'nocode', 'R7: no BE# at all, nothing is guessed');
   ok(by('R8').branch === 'BE-1008' || by('R8').branchNeed === 'none', 'R8: a BE# in the description is read when the site box has none');
   const rb = await post('/api/seed/stations', { mode: 'be-rollback', run: r.run });
   ok(rb.ok && rb.before.branches === rb.after.branches, 'rollback keeps every branch');

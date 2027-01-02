@@ -603,9 +603,23 @@ async function route(req, res, url, body) {
     const r = CONN.setSession(p.slice(16, -8), body || {}); if (r.code !== 200) return fail(r.code, r.error);
     log('Portal sign-in ' + ((body || {}).clear ? 'removed' : 'saved') + ' for ' + p.slice(16, -8) + ' by ' + user.username); return json(200, { ok: true });
   }
+  if (p.startsWith('/api/connectors/') && p.endsWith('/login') && m === 'POST') {
+    if (user.role !== 'admin') return fail(403, 'Admin only');
+    const id = p.slice(16, -6), r = CONN.setLogin(id, body || {}); if (r.code !== 200) return fail(r.code, r.error);
+    log('Portal ' + id + ': sign-in settings saved by ' + user.username); await saved(); return json(200, { ok: true });
+  }
+  if (p.startsWith('/api/connectors/') && p.endsWith('/approve') && m === 'POST') {
+    if (user.role !== 'admin') return fail(403, 'Admin only');
+    const id = p.slice(16, -8), r = await CONN.approve(id); if (r.code !== 200) return fail(r.code, r.error);
+    log('Portal ' + id + ': first run approved by ' + user.username + ' (' + (r.out && r.out.created ? r.out.created.length : 0) + ' work orders created)'); await saved(); return json(200, { ok: true, out: r.out });
+  }
+  if (p.startsWith('/api/connectors/') && p.endsWith('/structure') && m === 'POST') {
+    if (user.role !== 'admin') return fail(403, 'Admin only');
+    const r = await CONN.structure(p.slice(16, -10)); if (r.code !== 200) return fail(r.code, r.error); return json(200, r);
+  }
   if (p.startsWith('/api/connectors/') && p.endsWith('/run') && m === 'POST') {
     if (user.role !== 'admin') return fail(403, 'Admin only');
-    CONN.run(p.slice(16, -4)).then(o => json(200, o), e => fail(502, String(e.message || e)));
+    CONN.run(p.slice(16, -4)).then(async o => { await saved(); return json(200, o); }, e => fail(502, String(e.message || e)));
     return;
   }
 
@@ -1277,7 +1291,7 @@ async function start() {
   seedUsers(); await DB.flush();
   ODOO = require('./odoo-server')({ DATA, log, items, SEP, P, applyChange, record, announce, safetyCopy, nextRev: () => ++rev, DB, BK: () => BK, readJson, writeJsonAtomic });
   ODOO.recover(); await DB.flush();
-  CONN = require('./connectors')({ DATA, log, items, P, apply: applyList, seen: SEEN, saveSeen });
+  CONN = require('./connectors')({ DATA, log, items, P, apply: applyList, seen: SEEN, saveSeen, putPhoto: (h, d) => DB.putPhoto(h, d), hasPhoto: h => DB.hasPhoto(h), notifyAdmins: pl => pushTo(userRows().filter(u => (u.role === 'admin' || u.role === 'limited') && u.active !== false).map(u => u.id), pl) });
   BK = require('./backup')({ DATA, FILES, log, snapshot: () => ({ rev, items: [...items.entries()] }), mongoUrl: process.env.MONGODB_URL, mongoDb: () => DB.name, audit: line => DB.audit(line) });
   BK.start();
   dailyBackup(); setInterval(dailyBackup, 6 * 3600 * 1000).unref();
